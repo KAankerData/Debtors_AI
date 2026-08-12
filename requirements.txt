@@ -1,0 +1,7 @@
+Django>=5.2,<5.3
+# dj-database-url is only needed when DATABASE_URL is set (Postgres in production).
+# dj-database-url
+# psycopg[binary]        # uncomment for PostgreSQL; SQLite needs no driver
+# dev/test
+pytest>=8
+pytest-django>=4.8
