@@ -1,0 +1,125 @@
+{% load ui %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}Document{% endblock %} — Stock AI</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #222; margin: 26px; font-size: 13px; background: #fff; }
+    .toolbar { margin-bottom: 16px; }
+    .toolbar button, .toolbar a { font-size: 13px; padding: 6px 12px; border: 1px solid #0f6e5a;
+        background: #0f6e5a; color: #fff; border-radius: 6px; cursor: pointer; text-decoration: none; }
+    .toolbar a { background: #fff; color: #0f6e5a; }
+
+    /* ===== shared printable-document styles (ported 1:1 from the Blazor app.css) ===== */
+    .doc { background: #fff; position: relative; }
+    .doc-stamp-mark { position: absolute; top: 50%; left: 50%;
+        transform: translate(-50%, -50%) rotate(-12deg);
+        font-size: 26px; font-weight: 800; letter-spacing: 5px; text-transform: uppercase;
+        color: rgba(15,110,90,0.22); border: 3px double rgba(15,110,90,0.22); border-radius: 8px;
+        padding: 6px 18px 6px 23px; pointer-events: none; mix-blend-mode: multiply; }
+    .doc-stamp-mark--danger { color: rgba(183,28,28,0.25); border-color: rgba(183,28,28,0.25); }
+    .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+    .doc-logo { max-height: 64px; max-width: 220px; object-fit: contain; display: block; margin-bottom: 8px; }
+    .doc-brand-name { font-size: 20px; font-weight: 700; color: #0f6e5a; }
+    .doc-brand-lines { color: #5b6b66; font-size: 12px; margin-top: 4px; white-space: pre-line; }
+    .doc-title { text-align: right; min-width: 240px; }
+    .doc-title-main { font-size: 22px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #1d2b27; }
+    .doc-meta { margin-top: 8px; margin-left: auto; border-collapse: collapse; font-size: 12.5px; }
+    .doc-meta td { padding: 2px 0 2px 14px; }
+    .doc-meta td:first-child { color: #5b6b66; text-align: right; }
+    .doc-meta td:last-child { font-weight: 600; }
+    .doc-rule { height: 3px; background: #0f6e5a; margin: 14px 0 18px; border: 0; }
+    .doc-parties { display: flex; gap: 28px; margin-bottom: 18px; }
+    .doc-parties > div { flex: 1; }
+    .doc-parties h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #5b6b66; }
+    .doc-parties .party-name { font-weight: 600; }
+    .doc-lines { width: 100%; border-collapse: collapse; margin: 6px 0 18px; }
+    .doc-lines th { background: #e7f2ef; color: #0f6e5a; text-align: left; padding: 7px 10px; font-size: 12px; border: 1px solid #cfe0db; }
+    .doc-lines td { padding: 7px 10px; border: 1px solid #e1e8e5; font-size: 13px; vertical-align: top; }
+    /* Columns hug their content (qty/unit/price stay narrow); the description column
+       takes ALL remaining width so item names stay on one line wherever possible.
+       .wrap opts a verbose column (e.g. the GRV's Unit) back into wrapping. */
+    .doc-lines th, .doc-lines td { white-space: nowrap; }
+    .doc-lines th.grow, .doc-lines td.grow { width: 100%; white-space: normal; }
+    .doc-lines th.wrap, .doc-lines td.wrap { white-space: normal; }
+    .doc-lines tr:nth-child(even) td { background: #fafcfb; }
+    .doc-lines .num { text-align: right; white-space: nowrap; }
+    .doc-lines .recv { width: 110px; }
+    .doc-lines tfoot td { font-weight: 700; border-top: 2px solid #cfe0db; background: #f3f7f6; }
+    .doc-link { color: #0f6e5a; text-decoration: none; }
+    .doc-link:hover { text-decoration: underline; }
+    .doc-notes { margin: 0 0 18px; }
+    .doc-notes h4 { margin: 0 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #5b6b66; }
+    .doc-notes p { margin: 0; white-space: pre-line; }
+    .doc-signoff { display: flex; gap: 40px; margin-top: 40px; }
+    .doc-signoff .sig { flex: 1; }
+    .doc-signoff .sig-line { border-top: 1px solid #1d2b27; margin-top: 34px; padding-top: 5px; font-size: 11px; color: #5b6b66; }
+    .doc-signoff .sig small { display: block; color: #5b6b66; margin-top: 2px; }
+    .doc-signoff .sig--stamped .sig-line { margin-top: 4px; }
+    .doc-signoff .sig-stamp { margin-top: 24px; min-height: 1.2em; font-weight: 600; color: #1d2b27; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .doc-foot { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e1e8e5; color: #8a9994; font-size: 11px; text-align: center; }
+    .doc-excl { color: #5b6b66; font-size: 12px; margin: 0 0 8px; }
+
+    @media print {
+      .toolbar { display: none; }
+      body { margin: 0; }
+      .doc-lines { break-inside: auto; }
+      .doc-lines tr { break-inside: avoid; }
+      .doc-signoff { break-inside: avoid; }
+    }
+    {% if request.GET.embed %}
+    /* Embedded in a preview pane: the document keeps ONE fixed canvas width
+       (same layout and typography as the printed page, everywhere in the app)
+       and is scaled to fit the pane — like a PDF thumbnail — by the script
+       below. Never re-wraps, never clips, identical in every pane. */
+    body { margin: 0; overflow-x: hidden; }
+    .doc { width: 760px; box-sizing: border-box; padding: 18px 22px; transform-origin: top left; }
+    {% endif %}
+  </style>
+</head>
+<body>
+  {% if not request.GET.embed %}
+  <div class="toolbar">
+    <button onclick="window.print()">Print</button>
+    <a href="{{ back_url }}">Close</a>
+  </div>
+  {% endif %}
+
+  <div class="doc">
+    {% block stamp %}{% endblock %}
+    <header class="doc-head">
+      <div class="doc-brand">
+        {% if branch.logo_content_type %}<img class="doc-logo" src="{% url 'branch_logo' branch.id %}" alt="{{ branch.name }} logo">{% endif %}
+        <div class="doc-brand-name">{{ branch.name|default:request.user.team.name|default:"Stock AI" }}</div>
+      </div>
+      <div class="doc-title">
+        <div class="doc-title-main">{% block doc_title %}{% endblock %}</div>
+        <table class="doc-meta">{% block doc_meta %}{% endblock %}</table>
+      </div>
+    </header>
+    <hr class="doc-rule">
+
+    {% block content %}{% endblock %}
+
+    <div class="doc-foot">{% block doc_foot %}{{ branch.name }}{% endblock %} · printed {% now "d M Y H:i" %}</div>
+  </div>
+
+  {% if request.GET.embed %}
+  <script>
+    // Scale the fixed-width document to the pane. Runs on load/resize; body
+    // height tracks the scaled height so the iframe scrolls correctly.
+    (function () {
+      var doc = document.querySelector(".doc");
+      function fit() {
+        var s = Math.min(1, document.documentElement.clientWidth / 760);
+        doc.style.transform = "scale(" + s + ")";
+        document.body.style.height = (doc.offsetHeight * s) + "px";
+      }
+      window.addEventListener("resize", fit);
+      window.addEventListener("load", fit);
+      fit();
+    })();
+  </script>
+  {% endif %}
+</body>
+</html>

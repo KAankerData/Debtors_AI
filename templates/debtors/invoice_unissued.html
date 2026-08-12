@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Awaiting stock — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-2 flex-wrap">
+    <span class="grid place-items-center w-11 h-11 rounded-xl bg-warning/15 text-warning"><i class="bi bi-arrow-repeat text-xl"></i></span>
+    <h1 class="text-2xl font-semibold">Awaiting stock</h1>
+    {% if invoices %}
+      <form method="post" action="{% url 'invoice_retry_all' %}" class="m-0 ml-auto">{% csrf_token %}
+        <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-clockwise"></i> Retry all</button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% comment %}These invoices exist but their stock never confirmed, so they are absent
+  from every balance, statement and age analysis — the customer does not owe goods that
+  never left. This screen is the only place they appear, which is why the top-bar banner
+  points here.{% endcomment %}
+  <p class="text-sm text-base-content/60 mb-4 max-w-3xl">
+    These invoices were saved, but the stock system never confirmed the goods left.
+    <strong>They are not on any customer's balance</strong> until it does.
+    Retrying is always safe — each one replays its own key, so an invoice that did
+    actually issue will never issue twice.
+  </p>
+
+  {% if invoices %}
+  <div class="flex gap-3 flex-wrap mb-4">
+    {% include "core/_stat_tile.html" with label="Awaiting" value=pending tone="bg-warning/15" valcls="text-warning" tip="Saved, but the stock system never answered — safe to retry" %}
+    {% include "core/_stat_tile.html" with label="Refused" value=failed tone="bg-error/15" valcls="text-error" tip="The stock system refused; fix the cause, then retry" %}
+    {% include "core/_stat_tile.html" with label="Value held up" value=value|money tip="Not on any customer's account yet" %}
+  </div>
+
+  <div class="card bg-base-100 shadow-sm"><div class="card-body p-0">
+    <div class="overflow-x-auto">
+      <table class="table table-zebra table-sm">
+        <thead><tr>
+          <th class="w-32">Number</th><th class="w-28">Date</th><th>Customer</th>
+          <th class="w-32">State</th><th>Why</th>
+          <th class="text-right w-28">Total</th><th class="w-24"></th>
+        </tr></thead>
+        <tbody>
+        {% for i in invoices %}
+          <tr class="hover">
+            <td class="font-mono text-xs"><a class="link link-hover" href="{% nav_href 'invoice_detail' i.id %}">{{ i.invoice_number }}</a></td>
+            <td class="whitespace-nowrap">{{ i.invoice_date|date:"d M Y" }}</td>
+            <td>{{ i.customer.name }}</td>
+            <td><span class="badge badge-{{ i.status|invoice_status_badge }} badge-sm">{{ i.get_status_display }}</span></td>
+            <td class="text-xs text-base-content/70 max-w-md truncate" title="{{ i.stock_error }}">{{ i.stock_error|default:"—" }}</td>
+            <td class="text-right tabular-nums">{{ i.gross_total|money }}</td>
+            <td class="text-right">
+              {% if user.can_manage_debtors %}
+              <form method="post" action="{% url 'invoice_retry' i.id %}" class="m-0">{% csrf_token %}
+                <button class="btn btn-xs btn-outline btn-primary">Retry</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div></div>
+  {% else %}
+  <div class="card bg-base-100 shadow-sm"><div class="card-body items-center text-center py-12">
+    <span class="material-symbols-outlined text-success" style="font-size:48px">check_circle</span>
+    <p class="text-base-content/60">Every invoice has issued its stock.</p>
+  </div></div>
+  {% endif %}
+</div>
+{% endblock %}

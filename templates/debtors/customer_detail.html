@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ customer.name }} — Debtors AI{% endblock %}
+{% block content %}
+<div class="flex items-center gap-3 pt-4 mb-4 flex-wrap">
+  {% include "core/_detail_head.html" with back_target="customer_list" icon="bi-person-vcard" title=customer.name %}
+  {% if customer.code %}<span class="badge badge-neutral badge-sm font-mono">{{ customer.code }}</span>{% endif %}
+  {% if customer.price_level %}<span class="badge badge-sm badge-primary">{{ customer.price_level_name }}</span>{% endif %}
+  <a href="{% url 'statement_print' customer.id %}" target="_blank" class="btn btn-sm btn-outline ml-auto"><i class="bi bi-printer"></i> Print</a>
+  {% if user.can_manage_debtors %}
+    <a href="{% nav_href 'receipt_create' customer=customer.id %}" class="btn btn-sm btn-outline"><i class="bi bi-cash-coin"></i> Receipt</a>
+    <a href="{% nav_href 'customer_credit_create' customer=customer.id %}" class="btn btn-sm btn-outline"><i class="bi bi-arrow-return-left"></i> Credit note</a>
+    <a href="{% nav_href 'customer_edit' customer.id %}" class="btn btn-sm btn-outline"><i class="bi bi-pencil"></i> Edit</a>
+  {% endif %}
+</div>
+
+{% comment %}Summary band, same anatomy as the GRV / PO / sale detail pages: status dot +
+meta on the left, stat tiles in a FLEX row (the .stats component sizes to its content, so
+a grid leaves ragged gaps), headline figure pushed right.{% endcomment %}
+<div class="card bg-base-100 shadow mb-4"><div class="card-body">
+  <div class="flex flex-wrap gap-6 items-start">
+    <div class="flex-1 min-w-[220px]">
+      <div class="flex items-center gap-2 text-sm mb-1">
+        {% if customer.on_hold %}
+          <span class="inline-block w-2 h-2 rounded-full bg-error"></span><span class="text-base-content/70">On hold — no new credit sales</span>
+        {% elif over_limit %}
+          <span class="inline-block w-2 h-2 rounded-full bg-warning"></span><span class="text-base-content/70">Over credit limit</span>
+        {% elif not customer.is_active %}
+          <span class="inline-block w-2 h-2 rounded-full bg-base-300"></span><span class="text-base-content/70">Inactive account</span>
+        {% else %}
+          <span class="inline-block w-2 h-2 rounded-full bg-success"></span><span class="text-base-content/70">Good standing</span>
+        {% endif %}
+      </div>
+      {% comment %}Who you'd actually phone, on one actionable line — the h1 already
+      carries the company name, and a bare "Accounts" read like a heading.{% endcomment %}
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-1">
+        {% if has_image %}<img src="{% url 'customer_image' customer.id %}" alt="" class="w-8 h-8 rounded object-contain bg-base-200 self-center">{% endif %}
+        <span class="text-xl font-semibold">{{ customer.contact_name|default:customer.name }}</span>
+        {% if customer.phone %}<a href="tel:{{ customer.phone }}" class="link link-hover text-sm text-base-content/70"><i class="bi bi-telephone text-xs"></i> {{ customer.phone }}</a>{% endif %}
+        {% if customer.email %}<a href="mailto:{{ customer.email }}" class="link link-hover text-sm text-base-content/70"><i class="bi bi-envelope text-xs"></i> {{ customer.email }}</a>{% endif %}
+        <span class="text-sm text-base-content/50">{{ customer.payment_terms_days }} day terms</span>
+      </div>
+
+      {% comment %}"Can I still sell to them?" is what this page is opened for. Answer it
+      outright — used against limit, with the headroom spelled out — instead of leaving
+      two numbers to subtract. Ledger period is deliberately not repeated here; the ledger
+      card below already states its own range.{% endcomment %}
+      {% if credit.limited %}
+        <div class="mt-4 max-w-md">
+          <div class="flex items-baseline gap-2 text-sm">
+            <span class="text-base-content/50 text-xs">Credit used</span>
+            <span class="tabular-nums font-medium">{{ credit.used|money }}</span>
+            <span class="text-base-content/40 text-xs">of {{ credit.limit|money }}</span>
+            <span class="ml-auto text-{{ credit.tone }} font-medium tabular-nums">
+              {% if credit.available > 0 %}{{ credit.available|money }} available{% else %}over limit{% endif %}
+            </span>
+          </div>
+          <progress class="progress progress-{{ credit.tone }} w-full h-2 mt-1"
+                    value="{{ credit.pct }}" max="100"></progress>
+        </div>
+      {% else %}
+        <div class="mt-4 text-sm text-base-content/50">No credit limit set on this account.</div>
+      {% endif %}
+
+      {% comment %}The balance leads; ageing follows as a plain sentence rather than six
+      boxes, and only the buckets holding money are named — four zeros beside one real
+      figure is something you have to read past to find the overdue number.{% endcomment %}
+      <div class="flex flex-wrap items-end gap-x-6 gap-y-2 mt-4">
+        <div class="tooltip tooltip-bottom cursor-help text-left" data-tip="What this account owes, VAT inclusive, as at the end of the range">
+          <div class="text-base-content/50 text-xs">Balance due</div>
+          <div class="text-3xl font-bold tabular-nums {% if over_limit %}text-error{% endif %}">{{ balance|money }}</div>
+        </div>
+        <div class="text-sm pb-1">
+          {% if overdue_tiles %}
+            <div class="text-error font-medium">
+              <i class="bi bi-exclamation-triangle-fill"></i>
+              {{ overdue_total|money }} overdue
+            </div>
+            <div class="text-base-content/60 text-xs mt-0.5">
+              {% for b in overdue_tiles %}{{ b.amount|money }} at {{ b.label|lower }}{% if not forloop.last %} · {% endif %}{% endfor %}
+            </div>
+          {% elif balance > 0 %}
+            <div class="text-success font-medium"><i class="bi bi-check-circle-fill"></i> All current</div>
+            <div class="text-base-content/60 text-xs mt-0.5">nothing past due</div>
+          {% elif balance < 0 %}
+            <div class="text-success font-medium"><i class="bi bi-arrow-down-circle-fill"></i> In credit</div>
+          {% else %}
+            <div class="text-base-content/50">Settled in full</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% comment %}What the account is WORTH, as opposed to what it owes. Revenue and cost
+    are both excl VAT — comparing an inclusive price to excl-VAT cost would flatter every
+    account by the VAT rate. Follows the ledger's period/all-history toggle, so "Show all
+    history" reads as lifetime profit.{% endcomment %}
+    <div class="ml-auto">
+      <div class="text-base-content/50 text-xs uppercase tracking-wide text-right">
+        Trading · {% if show_all %}all time{% else %}this period{% endif %}
+      </div>
+      {% comment %}One row: the contributing figures as tiles, then gross profit as the
+      emphasised total at the end — mirroring the left, where Balance due leads its
+      ageing. Reads left-to-right as invoiced less cost equals profit.{% endcomment %}
+      <div class="flex gap-3 flex-wrap justify-end items-center mt-1">
+        {% include "core/_stat_tile.html" with label="Invoiced" value=trading.revenue|money tip="Sales to this account, excl VAT" %}
+        {% include "core/_stat_tile.html" with label="Cost of sales" value=trading.cost|money tip="What those sales actually drew out of stock — for a made item, its bill of materials at the time" %}
+        {% if trading.credits %}{% include "core/_stat_tile.html" with label="Credits" value=trading.credits|money tip="Credit notes raised against this account, excl VAT — already deducted from Invoiced" %}{% endif %}
+        <div class="tooltip tooltip-bottom tip-be cursor-help text-right pl-1" data-tip="Invoiced less cost of sales, both excl VAT">
+          <div class="text-base-content/50 text-xs">Gross profit</div>
+          <div class="text-3xl font-bold tabular-nums {% if trading.profit < 0 %}text-error{% else %}text-success{% endif %}">{{ trading.profit|money }}</div>
+          <div class="text-xs text-base-content/50 mt-0.5">{{ trading.gp_pct|floatformat:1 }}% GP · {{ trading.invoices }} invoice{{ trading.invoices|pluralize }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% if customer.notes %}<div class="mt-3 text-sm text-base-content/70 border-t border-base-200 pt-2">{{ customer.notes }}</div>{% endif %}
+</div></div>
+
+<div>
+
+  <div class="flex flex-col xl:flex-row gap-4 items-start">
+    <div class="flex-1 min-w-0 w-full">
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-0">
+          <div class="px-4 pt-3 pb-2 flex items-center gap-2 flex-wrap">
+            <h5 class="font-semibold">Account ledger</h5>
+            <span class="badge badge-ghost badge-sm">
+              {% if show_all %}All history · {{ entry_count }}{% else %}{{ d_from|date:"d M Y" }} – {{ d_to|date:"d M Y" }}{% endif %}
+            </span>
+            {% if show_all %}
+              <a class="btn btn-xs btn-ghost ml-auto" href="{% with_query ledger='' %}"><i class="bi bi-calendar-range"></i> Selected period</a>
+            {% else %}
+              <a class="btn btn-xs btn-ghost ml-auto" href="{% with_query ledger='all' %}"><i class="bi bi-clock-history"></i> Show all history</a>
+            {% endif %}
+          </div>
+          <p class="px-4 pb-2 text-xs text-base-content/50">
+            Balance-forward — receipts settle the oldest debt first. Click a row to preview its document.
+          </p>
+          <div class="overflow-x-auto frozen-list">
+            <table class="table table-zebra table-sm">
+              {% comment %}No Due column here — it would push Balance out of the ~540px
+              left beside the fixed preview pane, and the statement alongside shows it.
+              An overdue invoice is still flagged, on its date.{% endcomment %}
+              <thead><tr>
+                <th>Date</th><th>Type</th><th>Number</th>
+                <th class="text-right">Debit</th><th class="text-right">Credit</th><th class="text-right">Balance</th>
+              </tr></thead>
+              <tbody>
+                <tr class="text-base-content/60">
+                  <td>{{ d_from }}</td><td colspan="2"><em>Balance brought forward</em></td>
+                  <td class="text-right">—</td><td class="text-right">—</td>
+                  <td class="text-right tabular-nums">{{ st.opening|money }}</td>
+                </tr>
+              {% for e in st.entries %}
+                <tr class="hover ledger-row {% if e.doc_url %}cursor-pointer{% endif %}"
+                    {% if e.doc_url %}data-doc="{{ e.doc_url }}" data-label="{{ e.number }}" onclick="showLedgerDoc(this)"{% endif %}>
+                  <td class="whitespace-nowrap {% if e.due_date and e.due_date < today %}text-warning{% endif %}"
+                      {% if e.due_date %}title="Due {{ e.due_date }}"{% endif %}>{{ e.date }}</td>
+                  <td><span class="badge badge-ghost badge-sm">{{ e.type|debtor_entry_label }}</span></td>
+                  <td class="font-mono text-xs whitespace-nowrap">{{ e.number }}</td>
+                  <td class="text-right tabular-nums">{% if e.debit %}{{ e.debit|money }}{% else %}<span class="text-base-content/20">—</span>{% endif %}</td>
+                  <td class="text-right tabular-nums">{% if e.credit %}{{ e.credit|money }}{% else %}<span class="text-base-content/20">—</span>{% endif %}</td>
+                  <td class="text-right tabular-nums font-medium">{{ e.balance|money }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="6" class="text-base-content/50 py-6 text-center">No activity in this range.</td></tr>
+              {% endfor %}
+              </tbody>
+              <tfoot><tr class="font-semibold">
+                <td colspan="5" class="text-right">Balance due</td>
+                <td class="text-right tabular-nums">{{ st.closing|money }}</td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 shadow-sm mt-4">
+        <div class="card-body">
+          <h5 class="font-semibold mb-2">Contact</h5>
+          <div class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+            <div><span class="text-base-content/50">Contact</span> · {{ customer.contact_name|default:'—' }}</div>
+            <div><span class="text-base-content/50">Email</span> · {{ customer.email|default:'—' }}</div>
+            <div><span class="text-base-content/50">Phone</span> · {{ customer.phone|default:'—' }}</div>
+            <div><span class="text-base-content/50">Mobile</span> · {{ customer.mobile|default:'—' }}</div>
+            <div><span class="text-base-content/50">VAT no</span> · {{ customer.vat_number|default:'—' }}</div>
+            <div><span class="text-base-content/50">GL account</span> · {{ customer.gl_account|default:'—' }}</div>
+            <div class="sm:col-span-2"><span class="text-base-content/50">Delivery</span> · {{ customer.delivery_address|default:'—' }}</div>
+          </div>
+          {% if customer.notes %}<p class="text-sm mt-3 text-base-content/70">{{ customer.notes }}</p>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% comment %}Swappable version of _doc_preview_pane: same fixed 640px column and 720px
+    iframe, but the src changes as you click down the ledger. Statement is the default and
+    the chip puts it back.{% endcomment %}
+    <div class="w-full xl:w-[640px] xl:shrink-0">
+      <div class="card bg-base-100 shadow border border-base-300"><div class="card-body p-3">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-sm font-medium" id="ledgerDocLabel">Statement</span>
+          <button type="button" class="btn btn-xs btn-ghost ml-auto" onclick="showStatementDoc()"
+                  id="ledgerDocReset" style="display:none">
+            <i class="bi bi-arrow-counterclockwise"></i> Statement
+          </button>
+          <a class="btn btn-xs btn-outline" id="ledgerDocOpen" href="{{ statement_url }}" target="_blank" title="Open in a new tab">
+            <i class="bi bi-box-arrow-up-right"></i>
+          </a>
+        </div>
+        <iframe id="ledgerDocFrame" src="{{ statement_url }}"
+                class="w-full rounded-box border border-base-300 bg-white"
+                style="height:720px" title="Document preview"></iframe>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STATEMENT_URL = "{{ statement_url|escapejs }}";
+
+  function setLedgerDoc(url, label, isStatement) {
+    document.getElementById('ledgerDocFrame').src = url;
+    document.getElementById('ledgerDocLabel').textContent = label;
+    document.getElementById('ledgerDocOpen').href = url;
+    document.getElementById('ledgerDocReset').style.display = isStatement ? 'none' : '';
+  }
+
+  function showLedgerDoc(row) {
+    document.querySelectorAll('.ledger-row').forEach(function (r) {
+      r.classList.remove('bg-primary/10');
+    });
+    row.classList.add('bg-primary/10');
+    setLedgerDoc(row.dataset.doc, row.dataset.label, false);
+  }
+
+  function showStatementDoc() {
+    document.querySelectorAll('.ledger-row').forEach(function (r) {
+      r.classList.remove('bg-primary/10');
+    });
+    setLedgerDoc(STATEMENT_URL, 'Statement', true);
+  }
+</script>
+{% endblock %}

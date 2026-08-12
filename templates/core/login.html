@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Sign in — Debtors AI{% endblock %}
+{% block anon_content %}
+<div class="min-h-screen grid place-items-center bg-base-200 p-4">
+  <div class="card bg-base-100 shadow-lg w-full max-w-sm">
+    <div class="card-body">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="material-symbols-outlined text-primary" style="font-size:32px">account_balance_wallet</span>
+        <h1 class="text-2xl font-bold">Debtors</h1>
+      </div>
+      <p class="text-sm text-base-content/60 mb-3">Accounts receivable</p>
+      {% if messages %}{% for m in messages %}
+        <div class="alert alert-{{ m.tags }} py-2 text-sm">{{ m }}</div>
+      {% endfor %}{% endif %}
+      <form method="post">{% csrf_token %}
+        <label class="form-control mb-2"><span class="label-text text-xs mb-0.5">Username</span>
+          <input name="username" class="input input-bordered w-full" autofocus required></label>
+        <label class="form-control mb-3"><span class="label-text text-xs mb-0.5">Password</span>
+          <input type="password" name="password" class="input input-bordered w-full" required></label>
+        <button class="btn btn-primary w-full">Sign in</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

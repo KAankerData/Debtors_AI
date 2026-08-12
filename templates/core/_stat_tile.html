@@ -1,0 +1,25 @@
+{% comment %}
+Reusable financial/summary stat tile — the boxed look used across all detail bands.
+Params:
+  label  — tile caption (e.g. "Goods", "Lines", "VAT")
+  value  — the value to show (pass it already formatted, e.g. value=total|money)
+  tone   — OPTIONAL background class for the box (default bg-base-200; e.g. bg-warning/15)
+  valcls — OPTIONAL extra classes for the value text (e.g. text-warning, text-success)
+  tip    — OPTIONAL hover tooltip explaining what the figure means (always drops below)
+  tip_end— OPTIONAL truthy: this tile sits at the screen's right edge — anchor the
+           tooltip to its right so the bubble doesn't run off-screen.
+  val_id — OPTIONAL id for the value element, so a live form can update it from JS.
+  box_id — OPTIONAL id for the tile box, for JS that swaps its tone (e.g. a shortfall
+           turning the tile red).
+
+Every stat tile in the app renders through here — detail bands AND the transaction capture
+forms — so a tile is the same size wherever you meet it. Don't hand-roll a smaller box.
+{% endcomment %}
+{% if tip %}<div class="tooltip tooltip-bottom cursor-help{% if tip_end %} tip-be{% endif %}" data-tip="{{ tip }}">{% endif %}
+<div class="stats shadow-sm {{ tone|default:'bg-base-200' }}"{% if box_id %} id="{{ box_id }}"{% endif %}>
+  <div class="stat py-2 px-4">
+    <div class="stat-title text-xs">{{ label }}</div>
+    <div class="stat-value text-xl {{ valcls }}"{% if val_id %} id="{{ val_id }}"{% endif %}>{{ value }}</div>
+  </div>
+</div>
+{% if tip %}</div>{% endif %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Debtor balances — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-2 flex-wrap">
+    <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-cash-stack text-xl"></i></span>
+    <h1 class="text-2xl font-semibold">Debtor balances</h1>
+    <a href="javascript:window.print()" class="btn btn-sm btn-outline ml-auto"><i class="bi bi-printer"></i> Print</a>
+  </div>
+  <p class="text-sm text-base-content/60 mb-4">
+    Movement between <strong>{{ d_from }}</strong> and <strong>{{ d_to }}</strong> —
+    opening balance, what was invoiced and paid, and where each account closed.</p>
+
+  <div class="card bg-base-100 shadow-sm"><div class="card-body p-0">
+    <div class="overflow-x-auto frozen-list">
+      <table class="table table-zebra table-sm">
+        <thead><tr>
+          <th>Customer</th><th class="w-32">Price level</th>
+          <th class="text-right w-28">Opening</th><th class="text-right w-28">Invoiced</th>
+          <th class="text-right w-28">Receipts</th><th class="text-right w-28">Credits</th>
+          <th class="text-right w-28">Closing</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr class="hover cursor-pointer" onclick="location.href='{% nav_href 'customer_detail' r.customer_id %}'">
+            <td class="font-medium">{{ r.customer }}<div class="text-xs text-base-content/50">{{ r.code }}</div></td>
+            <td>{{ r.level }}</td>
+            <td class="text-right tabular-nums">{{ r.opening|money }}</td>
+            <td class="text-right tabular-nums">{{ r.invoiced|money }}</td>
+            <td class="text-right tabular-nums">{{ r.received|money }}</td>
+            <td class="text-right tabular-nums">{{ r.credited|money }}</td>
+            <td class="text-right tabular-nums font-semibold">{{ r.closing|money }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="7" class="text-base-content/50 py-6 text-center">No debtor activity in this range.</td></tr>{% endfor %}
+        </tbody>
+        {% if rows %}
+        <tfoot><tr class="font-semibold">
+          <td colspan="2" class="text-right">Totals</td>
+          <td class="text-right tabular-nums">{{ totals.opening|money }}</td>
+          <td class="text-right tabular-nums">{{ totals.invoiced|money }}</td>
+          <td class="text-right tabular-nums">{{ totals.received|money }}</td>
+          <td class="text-right tabular-nums">{{ totals.credited|money }}</td>
+          <td class="text-right tabular-nums">{{ totals.closing|money }}</td>
+        </tr></tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div></div>
+</div>
+{% endblock %}

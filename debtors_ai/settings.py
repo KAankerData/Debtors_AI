@@ -60,6 +60,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "debtors_ai.context_processors.report_range",
+                "debtors_ai.context_processors.unissued_banner",
             ],
         },
     },

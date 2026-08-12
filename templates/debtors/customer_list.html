@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Customers — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-4 flex-wrap">
+    {% include "core/_list_head.html" with icon="bi-person-vcard" title="Customers" search_placeholder="Search any column" search_width="w-64" %}
+    <span class="badge badge-ghost badge-sm gap-1" title="Total owed across every account">
+      <i class="bi bi-cash-stack"></i> {{ total_owing|money }} owing
+    </span>
+    {% if user.can_manage_debtors %}
+      <a href="{% nav_href 'receipt_create' %}" class="btn btn-sm btn-outline"><i class="bi bi-cash-coin"></i> Receipt</a>
+      <a href="{% nav_href 'customer_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New customer</a>
+    {% endif %}
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-0">
+      <div class="overflow-x-auto frozen-list">
+        <table class="table table-zebra table-sm">
+          <thead><tr>
+            {% sort_th "code" "Code" %}
+            {% sort_th "name" "Customer" %}
+            {% sort_th "contact" "Contact" %}
+            <th>Price level</th>
+            {% sort_th "terms" "Terms" "text-center" %}
+            {% sort_th "limit" "Limit" "text-right" %}
+            <th class="text-right">Balance</th>
+            <th></th>
+          </tr></thead>
+          <tbody>
+          {% for c in customers %}
+            <tr class="hover cursor-pointer" onclick="location.href='{% nav_href 'customer_detail' c.id %}'">
+              <td class="font-mono text-xs">{{ c.code|default:'—' }}</td>
+              <td class="font-medium">
+                {% if c.has_image %}<img src="{% url 'customer_image' c.id %}" alt="" class="inline-block w-6 h-6 rounded object-contain align-middle mr-1 bg-base-200">{% endif %}
+                {{ c.name }}
+                {% if c.on_hold %}<span class="badge badge-error badge-xs ml-1">On hold</span>{% endif %}
+                {% if not c.is_active %}<span class="badge badge-ghost badge-xs ml-1">Inactive</span>{% endif %}
+              </td>
+              <td>{{ c.contact_name|default:'—' }}</td>
+              <td>{% if c.price_level %}<span class="badge badge-ghost badge-sm">{{ c.price_level.name }}</span>{% else %}<span class="text-base-content/30">Default</span>{% endif %}</td>
+              <td class="text-center">{{ c.payment_terms_days }} days</td>
+              <td class="text-right tabular-nums {% if not c.credit_limit %}text-base-content/30{% endif %}">{% if c.credit_limit %}{{ c.credit_limit|money }}{% else %}—{% endif %}</td>
+              <td class="text-right tabular-nums font-medium {% if c.over_limit %}text-error{% elif not c.balance %}text-base-content/30{% endif %}">
+                {{ c.balance|money }}
+                {% if c.over_limit %}<i class="bi bi-exclamation-triangle-fill ml-1" title="Over the credit limit"></i>{% endif %}
+              </td>
+              <td class="text-right whitespace-nowrap">
+                <a href="{% url 'statement_print' c.id %}" target="_blank" class="btn btn-xs btn-outline" onclick="event.stopPropagation()" title="Statement"><i class="bi bi-file-earmark-text"></i></a>
+                {% if user.can_manage_debtors %}<a href="{% nav_href 'customer_edit' c.id %}" class="btn btn-xs btn-outline" onclick="event.stopPropagation()">Edit</a>{% endif %}
+              </td>
+            </tr>
+          {% empty %}<tr><td colspan="8" class="text-base-content/50 py-6 text-center">No customer accounts yet.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "core/_pager.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}

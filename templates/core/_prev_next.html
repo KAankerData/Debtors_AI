@@ -1,0 +1,25 @@
+{% load ui %}{% comment %}Prev/next record chevrons with a subtle name preview.
+
+The name used to live only in a title tooltip, so you had to hover to learn where a
+chevron went. There is header room to spare, so show it — muted, truncated, and hidden
+below xl so it never crowds the title on a narrow window.
+
+Uses keep_return, not url/nav_href: paging sideways must preserve the ORIGINAL Back
+target, or three chevrons deep takes three Backs to escape.
+
+Params: target (URL name), prev_id, prev_name, next_id, next_name.
+{% endcomment %}
+<div class="join">
+  <a class="btn btn-sm btn-ghost join-item gap-1 {% if not prev_id %}btn-disabled{% endif %}"
+     {% if prev_id %}href="{% keep_return target prev_id %}"{% endif %}
+     title="{% if prev_name %}Previous: {{ prev_name }}{% else %}No previous record{% endif %}">
+    <i class="bi bi-chevron-left"></i>
+    {% if prev_name %}<span class="hidden xl:inline-block max-w-[10rem] truncate align-middle text-xs font-normal opacity-60">{{ prev_name }}</span>{% endif %}
+  </a>
+  <a class="btn btn-sm btn-ghost join-item gap-1 {% if not next_id %}btn-disabled{% endif %}"
+     {% if next_id %}href="{% keep_return target next_id %}"{% endif %}
+     title="{% if next_name %}Next: {{ next_name }}{% else %}No next record{% endif %}">
+    {% if next_name %}<span class="hidden xl:inline-block max-w-[10rem] truncate align-middle text-xs font-normal opacity-60">{{ next_name }}</span>{% endif %}
+    <i class="bi bi-chevron-right"></i>
+  </a>
+</div>

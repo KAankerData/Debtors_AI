@@ -1,0 +1,92 @@
+{% extends "print_base.html" %}
+{% load ui %}
+{% block title %}Statement — {{ customer.name }}{% endblock %}
+
+{% block stamp %}{% if st.closing > 0 %}<div class="doc-stamp-mark doc-stamp-mark--danger">Due</div>{% else %}<div class="doc-stamp-mark">Settled</div>{% endif %}{% endblock %}
+
+{% block doc_title %}Statement{% endblock %}
+{% block doc_meta %}
+  {% if customer.code %}<tr><td>Account</td><td>{{ customer.code }}</td></tr>{% endif %}
+  <tr><td>Period</td><td>{{ st.date_from|date:"d M Y" }} — {{ st.date_to|date:"d M Y" }}</td></tr>
+  <tr><td>Terms</td><td>{{ customer.payment_terms_days }} days</td></tr>
+  {% if customer.vat_number %}<tr><td>VAT no</td><td>{{ customer.vat_number }}</td></tr>{% endif %}
+{% endblock %}
+
+{% block doc_foot %}{{ branch.name }} · Statement · {{ customer.name }}{% endblock %}
+
+{% block content %}
+<section class="doc-parties">
+  <div><h4>Statement to</h4>
+    <div class="party-name">{{ customer.name }}</div>
+    {% if customer.postal_address %}<div>{{ customer.postal_address|linebreaksbr }}</div>
+    {% elif customer.address %}<div>{{ customer.address|linebreaksbr }}</div>{% endif %}
+    {% if customer.contact_name %}<div>Attn: {{ customer.contact_name }}</div>{% endif %}
+    {% if customer.email %}<div>{{ customer.email }}</div>{% endif %}
+  </div>
+  <div><h4>Balance due</h4>
+    <div class="party-name">{{ st.closing|money }}</div>
+    <div>as at {{ st.date_to|date:"d M Y" }}</div>
+  </div>
+</section>
+
+<table class="doc-lines">
+  <thead><tr>
+    <th>Date</th>
+    <th>Type</th>
+    <th>Number</th>
+    <th class="grow">Description</th>
+    <th class="num">Debit</th>
+    <th class="num">Credit</th>
+    <th class="num">Balance</th>
+  </tr></thead>
+  <tbody>
+    <tr>
+      <td>{{ st.date_from|date:"d M Y" }}</td>
+      <td>—</td>
+      <td>—</td>
+      <td class="grow"><em>Balance brought forward</em></td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">{{ st.opening|money }}</td>
+    </tr>
+  {% for e in entries %}
+    <tr>
+      <td>{{ e.date|date:"d M Y" }}</td>
+      <td>{{ e.type|debtor_entry_label }}</td>
+      <td>{{ e.number }}</td>
+      <td class="grow">{{ e.description }}</td>
+      <td class="num">{% if e.debit %}{{ e.debit|money }}{% else %}—{% endif %}</td>
+      <td class="num">{% if e.credit %}{{ e.credit|money }}{% else %}—{% endif %}</td>
+      <td class="num">{{ e.balance|money }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7" class="grow"><em>No activity in this period.</em></td></tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><td colspan="6" class="num"><strong>Balance due</strong></td><td class="num"><strong>{{ st.closing|money }}</strong></td></tr></tfoot>
+</table>
+
+{% comment %}Ageing is balance-forward: payments settle the oldest debt first, so these
+buckets are derived as at the statement date rather than stored.{% endcomment %}
+<table class="doc-lines" style="margin-top:10px">
+  <thead><tr>
+    {% for label, amount in st.buckets %}<th class="num">{{ label }}</th>{% endfor %}
+    <th class="num">Total</th>
+  </tr></thead>
+  <tbody><tr>
+    {% for label, amount in st.buckets %}<td class="num">{{ amount|money }}</td>{% endfor %}
+    <td class="num"><strong>{{ st.aged_total|money }}</strong></td>
+  </tr></tbody>
+</table>
+
+{% if customer.notes %}<div class="doc-notes"><h4>Notes</h4><p>{{ customer.notes }}</p></div>{% endif %}
+<p class="doc-excl">Amounts include VAT where applicable. Please quote the account number with payment.</p>
+
+<section class="doc-signoff">
+  <div class="sig {% if printed_by %}sig--stamped{% endif %}">
+    {% if printed_by %}<div class="sig-stamp">{{ printed_by }}</div>{% endif %}
+    <div class="sig-line">Issued by<small>Name · Signature · Date</small></div>
+  </div>
+  <div class="sig"></div>
+</section>
+{% endblock %}

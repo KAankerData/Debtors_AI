@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ inv.invoice_number }} — Debtors AI{% endblock %}
+{% block content %}
+<div class="flex items-center gap-3 pt-4 mb-4 flex-wrap">
+  {% include "core/_detail_head.html" with back_target="invoice_list" icon="bi-receipt" title=inv.invoice_number %}
+  {% if inv.is_cancelled %}<span class="badge badge-ghost">Cancelled</span>
+  {% elif is_overdue %}<span class="badge badge-warning">Overdue</span>{% endif %}
+  {% include "core/_prev_next.html" with target="invoice_detail" prev_id=prev_id prev_name=prev_name next_id=next_id next_name=next_name %}
+  <a href="{% url 'invoice_print' inv.id %}" target="_blank" class="btn btn-sm btn-outline ml-auto"><i class="bi bi-printer"></i> Print</a>
+  {% if user.can_manage_debtors and not inv.is_cancelled %}
+    <a href="{% nav_href 'customer_credit_create' %}?customer={{ inv.customer_id }}&sale={{ inv.sale_id|default:'' }}" class="btn btn-sm btn-outline"><i class="bi bi-arrow-return-left"></i> Credit note</a>
+    <a href="{% nav_href 'receipt_create' %}?customer={{ inv.customer_id }}" class="btn btn-sm btn-outline"><i class="bi bi-cash-coin"></i> Receipt payment</a>
+  {% endif %}
+</div>
+
+<div class="card bg-base-100 shadow-sm border border-base-300 mb-4"><div class="card-body py-4">
+  <div class="flex flex-wrap gap-6 items-start">
+    <div class="flex-1 min-w-[220px]">
+      <div class="flex items-center gap-2 text-sm mb-1">
+        <span class="inline-block w-2 h-2 rounded-full {% if inv.is_cancelled %}bg-base-300{% elif is_overdue %}bg-warning{% else %}bg-success{% endif %}"></span>
+        <span class="text-base-content/70">{% if inv.is_cancelled %}Cancelled{% elif is_overdue %}Overdue{% else %}Invoiced{% endif %}</span>
+      </div>
+      <div class="flex flex-wrap gap-6 mt-2 text-sm">
+        <div><div class="text-base-content/50 text-xs">Account</div><a class="link link-hover font-medium" href="{% nav_href 'customer_detail' inv.customer_id %}">{{ inv.customer.name }}</a></div>
+        <div><div class="text-base-content/50 text-xs">Date</div>{{ inv.invoice_date|date:"d M Y" }}</div>
+        <div><div class="text-base-content/50 text-xs">Due</div>{{ inv.due_date|date:"d M Y"|default:"—" }}</div>
+        {% if inv.location_id %}<div><div class="text-base-content/50 text-xs">From</div>{{ inv.location_name|default:'—' }}</div>{% endif %}
+        {% if inv.price_level_name %}<div><div class="text-base-content/50 text-xs">Price level</div>{{ inv.price_level_name }}</div>{% endif %}
+        {% if inv.reference %}<div><div class="text-base-content/50 text-xs">Reference</div>{{ inv.reference }}</div>{% endif %}
+        {% if inv.customer_order_ref %}<div><div class="text-base-content/50 text-xs">Your order</div>{{ inv.customer_order_ref }}</div>{% endif %}
+        {% comment %}The stock document behind the invoice. Every invoice has one — an
+        invoice always issues stock — so this is the link between the two apps made
+        visible rather than left implicit.{% endcomment %}
+        {% if inv.stock_reference %}<div><div class="text-base-content/50 text-xs">Stock issued on</div><span class="font-mono text-xs">{{ inv.stock_reference }}</span></div>{% endif %}
+      </div>
+    </div>
+    <div class="flex gap-3 flex-wrap">
+      {% include "core/_stat_tile.html" with label="Lines" value=lines|length tip="Number of billed lines on this invoice" %}
+      {% include "core/_stat_tile.html" with label="Excl VAT" value=inv.excl_total|money tip="Net of tax — this is the figure revenue and gross profit are measured on" %}
+      {% include "core/_stat_tile.html" with label="VAT" value=inv.tax_total|money tip="Tax charged, split per line at the rate in force on the invoice date" %}
+      {% include "core/_stat_tile.html" with label="Account balance" value=balance|money tip="What this customer owes in total right now, across all invoices" tip_end=1 %}
+    </div>
+    <div class="ml-auto self-center text-right tooltip tooltip-bottom tip-be cursor-help" data-tip="The VAT-inclusive amount the customer owes on this invoice"><div class="text-base-content/50 text-xs">Total due (incl VAT)</div><div class="text-2xl font-bold text-primary">{{ inv.gross_total|money }}</div></div>
+  </div>
+  {% if inv.is_cancelled %}<div class="text-sm text-base-content/60 mt-3 border-t border-base-200 pt-2">Cancelled by {{ inv.cancelled_by }} {{ inv.cancelled_utc|date:'d M Y H:i' }}{% if inv.cancellation_reason %} — {{ inv.cancellation_reason }}{% endif %}</div>{% endif %}
+</div></div>
+
+<div class="flex flex-col xl:flex-row gap-4 items-start">
+  <div class="card bg-base-100 shadow flex-1 min-w-0 w-full"><div class="card-body">
+    <h2 class="card-title text-base">Lines</h2>
+    <p class="text-sm text-base-content/60 -mt-1">Rates and amounts are as stamped when the invoice was raised — a later VAT change never restates it.</p>
+    {% comment %}Six columns, every one sized. This card shares the row with the fixed
+    640px preview pane, so it has roughly half a screen to work in — the full
+    excl/VAT/incl breakdown is one column too many and clipped its own totals row. The
+    split lives on the document beside it and in the tiles above, so what earns space
+    here is what was sold, at what price, on what rate.{% endcomment %}
+    <div class="overflow-x-auto"><table class="table table-sm">
+      <thead><tr>
+        <th>Item</th>
+        <th class="text-right w-20">Qty</th>
+        <th class="w-24">Unit</th>
+        <th class="text-right w-24">Price</th>
+        <th class="text-right w-20">VAT %</th>
+        <th class="text-right w-28">Line total</th>
+      </tr></thead>
+      <tbody>
+      {% for l in lines %}
+        <tr>
+          <td>{% if l.stock_product_id %}<a class="link link-hover" href="#">{{ l.description|default:'—' }}</a>{% else %}{{ l.description|default:'—' }}{% endif %}</td>
+          <td class="text-right">{% if l.pack_label %}{{ l.pack_quantity|qty }}{% else %}{{ l.quantity|qty }}{% endif %}</td>
+          <td class="text-sm text-base-content/70">{{ l.pack_label|default:'—' }}</td>
+          <td class="text-right">{{ l.unit_price|money }}</td>
+          <td class="text-right">{{ l.tax_rate|floatformat:2 }}</td>
+          <td class="text-right font-medium">{{ l.gross_amount|money }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="6" class="text-base-content/50 py-4 text-center">No lines.</td></tr>{% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="font-semibold"><td colspan="5" class="text-right">Total due (incl VAT)</td>
+          <td class="text-right">{{ inv.gross_total|money }}</td></tr>
+      </tfoot>
+    </table></div>
+  </div></div>
+
+  {% url 'invoice_print' inv.id as invoice_preview %}
+  {% include "core/_doc_preview_pane.html" with preview_url=invoice_preview|add:"?embed=1" %}
+</div>
+
+{% comment %}The stock side of the invoice. An invoice whose stock never issued is
+absent from the customer's balance, so saying "Issued" or not is not a detail — it is
+whether this document counts at all.{% endcomment %}
+<div class="card bg-base-100 shadow-sm border border-base-300 mt-4 mb-6"><div class="card-body py-4">
+  <div class="flex items-center gap-3 flex-wrap">
+    <span class="badge badge-{{ inv.status|invoice_status_badge }}">{{ inv.get_status_display }}</span>
+    {% if inv.status == 2 %}
+      <span class="text-sm text-base-content/70">
+        Stock issued on <span class="font-mono">{{ inv.stock_reference }}</span>
+        {% if inv.stock_issued_utc %}at {{ inv.stock_issued_utc|date:"d M Y H:i" }}{% endif %}.
+      </span>
+    {% else %}
+      <span class="text-sm text-base-content/70">
+        The goods have not left, so this invoice is <strong>not on
+        {{ inv.customer.name }}'s balance</strong>.
+        {% if inv.stock_error %}<br><span class="text-error">{{ inv.stock_error }}</span>{% endif %}
+      </span>
+      {% if user.can_manage_debtors and not inv.is_cancelled %}
+        <form method="post" action="{% url 'invoice_retry' inv.id %}" class="m-0 ml-auto">{% csrf_token %}
+          <button class="btn btn-sm btn-primary"><i class="bi bi-arrow-clockwise"></i> Retry issue</button>
+        </form>
+        <form method="post" action="{% url 'invoice_cancel' inv.id %}" class="m-0">{% csrf_token %}
+          <button class="btn btn-sm btn-outline btn-error">Cancel invoice</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div></div>
+{% endblock %}

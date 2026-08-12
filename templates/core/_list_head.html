@@ -1,0 +1,16 @@
+{% comment %}List-page head: icon tile + title (+ optional search box).
+Place INSIDE the page's flex row; trailing action buttons come after the include:
+  <div class="flex items-center gap-3 pt-4 mb-4">
+    {% include "core/_list_head.html" with icon="bi-box-seam" title="Things" search_placeholder="Search…" search_width="w-64" %}
+    <a class="btn btn-sm btn-primary">New thing</a>
+  </div>
+Params: icon (bi-* class), title, search_placeholder, search_width (default w-56),
+        no_search (truthy to omit the search box). Reads `q` from context.{% endcomment %}
+<span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi {{ icon }} text-xl"></i></span>
+<h1 class="text-2xl font-semibold leading-tight">{{ title }}</h1>
+{% if not no_search %}
+<form class="ml-auto" method="get">
+  <label class="input input-sm input-bordered flex items-center gap-2 {{ search_width|default:'w-56' }}"><i class="bi bi-search opacity-50"></i>
+    <input type="search" name="q" value="{{ q }}" class="grow" placeholder="{{ search_placeholder|default:'Search' }}" autofocus></label>
+</form>
+{% endif %}

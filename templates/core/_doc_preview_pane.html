@@ -1,0 +1,11 @@
+{% comment %}
+Always-visible document-preview pane (Blazor doc-detail-col--preview parity). Pass: preview_url.
+FIXED 640px column — every doc preview in the app renders at the same width.
+NB: {# #} cannot span lines in Django — a multi-line one leaks as a text node and
+becomes an anonymous grid/flex item, displacing this pane.
+{% endcomment %}
+<div class="w-full xl:w-[640px] xl:shrink-0">
+  <div class="card bg-base-100 shadow border border-base-300"><div class="card-body p-3">
+    <iframe src="{{ preview_url }}" class="w-full rounded-box border border-base-300 bg-white" style="height:720px" title="Document preview"></iframe>
+  </div></div>
+</div>

@@ -1,0 +1,334 @@
+{% load static ui %}
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <!-- Apply the saved theme before paint to avoid a flash of the wrong theme. -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('stockai-theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Debtors AI{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+  <!-- Tailwind v4 + DaisyUI v5 via CDN (no build step) + a teal brand theme. -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+  <!-- Tom Select: makes every <select> searchable (no build step). -->
+  <link href="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/css/tom-select.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.1/dist/js/tom-select.complete.min.js"></script>
+  <style type="text/css">
+    /* The enhanced native <select> stays in the DOM (it submits the value) but hidden. */
+    select.tomselected, select.ts-hidden-accessible { display: none !important; }
+
+    /* Control — styled to read as a DaisyUI small bordered input. (The DaisyUI .select
+       classes are stripped off the wrapper in JS so its background-chevron / right-padding
+       don't fight ours and leave a dead zone over the caret.) */
+    .ts-wrapper { width: 100%; }
+    .ts-wrapper.single .ts-control,
+    .ts-control {
+      min-height: 2rem; padding: 0.15rem 1.9rem 0.15rem 0.65rem !important;
+      border: 1px solid var(--color-base-300); border-radius: var(--radius-field);
+      background: var(--color-base-100) !important; color: var(--color-base-content);
+      font-size: 0.875rem; line-height: 1.35rem; box-shadow: none; cursor: pointer;
+    }
+    /* TomSelect's CDN forces background:#fff on the focused/typing state
+       (.ts-wrapper.single.input-active .ts-control) — that out-specifies the rule
+       above and renders white-on-white in dark theme. Pin it back to the theme. */
+    .ts-wrapper.input-active .ts-control,
+    .ts-wrapper.single.input-active .ts-control { background: var(--color-base-100) !important; }
+    .ts-wrapper.focus .ts-control {
+      border-color: var(--color-primary);
+      outline: 2px solid color-mix(in oklch, var(--color-primary) 25%, transparent);
+      outline-offset: 0;
+    }
+    /* Force the selected value + search text to the theme colour, beating any tom-select
+       CDN default (some of which render white) — .ts-wrapper prefix raises specificity. */
+    .ts-wrapper .ts-control, .ts-wrapper .ts-control .item { color: var(--color-base-content) !important; }
+    .ts-control > input { font-size: 0.875rem; color: var(--color-base-content) !important; }
+    .ts-control > input::placeholder { color: color-mix(in oklch, var(--color-base-content) 45%, transparent); }
+    .ts-wrapper.disabled .ts-control { background: var(--color-base-200); cursor: not-allowed; opacity: .7; }
+
+    /* Caret — a clean chevron that rotates when open; pointer-events:none so the click
+       falls through to the control and opens the menu. */
+    .ts-wrapper.single .ts-control:after {
+      content: ""; position: absolute; top: 50%; right: 0.7rem; margin: 0;
+      width: 0.45rem; height: 0.45rem; border: 0;
+      border-right: 1.5px solid color-mix(in oklch, var(--color-base-content) 55%, transparent);
+      border-bottom: 1.5px solid color-mix(in oklch, var(--color-base-content) 55%, transparent);
+      transform: translateY(-70%) rotate(45deg);
+      transition: transform .15s ease; pointer-events: none;
+    }
+    .ts-wrapper.single.dropdown-active .ts-control:after { transform: translateY(-30%) rotate(225deg); }
+
+    /* A single-select's chosen value must stay on ONE line — clip with an ellipsis rather
+       than wrap to a second row (which pushed the top-bar controls out of line). */
+    .ts-wrapper.single .ts-control { white-space: nowrap; }
+    .ts-wrapper.single .ts-control > .item {
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+    }
+    /* The top-bar financial-period picker needs room so e.g. "FY 2026 · Jul 2026" fits one line. */
+    .ts-wrapper.topbar-period { width: auto; min-width: 11.5rem; max-width: 16rem; }
+
+    /* Dropdown menu */
+    .ts-dropdown {
+      z-index: 1300; margin-top: 0.25rem; overflow: hidden;
+      border: 1px solid var(--color-base-300); border-radius: var(--radius-field);
+      background: var(--color-base-100); color: var(--color-base-content);
+      box-shadow: 0 10px 30px rgba(0,0,0,.14); font-size: 0.875rem;
+    }
+    .ts-dropdown .ts-dropdown-content { padding: 0.25rem; max-height: 16rem; }
+    .ts-dropdown .option {
+      padding: 0.4rem 0.6rem; border-radius: calc(var(--radius-field) - 0.15rem);
+      color: var(--color-base-content);
+    }
+    .ts-dropdown .option.active {
+      background: color-mix(in oklch, var(--color-primary) 14%, transparent);
+      color: var(--color-base-content);
+    }
+    .ts-dropdown .option.selected { font-weight: 600; }
+    .ts-dropdown .no-results, .ts-dropdown .create { padding: 0.45rem 0.6rem; color: color-mix(in oklch, var(--color-base-content) 60%, transparent); }
+  </style>
+  <link href="{% static_v 'app.css' %}" rel="stylesheet">
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+</head>
+<body class="h-screen flex flex-col overflow-hidden bg-base-200">
+{% if user.is_authenticated %}
+  {% comment %}The shell mirrors Stock AI's — same DaisyUI light/dark themes, same
+  viewport-height flex layout, same sticky top bar — so moving between the two apps
+  doesn't feel like moving between two products. What is gone is the location picker:
+  debtors has no working location, and where stock is issued from is a per-invoice
+  choice fetched from the stock system.{% endcomment %}
+  <div class="navbar bg-base-100 text-base-content border-b border-base-300 shadow-sm z-[1100] min-h-16 px-3 gap-1 flex-nowrap shrink-0">
+    <a class="btn btn-ghost normal-case px-3 h-14 gap-2" href="{% url 'customer_list' %}">
+      <span class="material-symbols-outlined text-primary" style="font-size:28px">account_balance_wallet</span>
+      <span class="text-lg font-bold leading-tight">Debtors</span>
+    </a>
+
+    <div class="flex-1"></div>
+
+    {% comment %}The top-bar range drives every list and report, exactly as in Stock AI —
+    one place decides what "this period" means.{% endcomment %}
+    <form method="post" action="{% url 'set_range' %}" class="m-0 flex items-center gap-1">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <span class="material-symbols-outlined text-base-content/50" style="font-size:20px">date_range</span>
+      <input type="date" name="from" value="{{ report_from|date:'Y-m-d' }}"
+             class="input input-bordered input-sm w-36" onchange="this.form.submit()">
+      <span class="text-xs text-base-content/50">to</span>
+      <input type="date" name="to" value="{{ report_to|date:'Y-m-d' }}"
+             class="input input-bordered input-sm w-36" onchange="this.form.submit()">
+    </form>
+
+    <button class="btn btn-sm btn-ghost btn-square" onclick="toggleTheme()" title="Light / dark">
+      <span class="material-symbols-outlined dark:hidden" style="font-size:20px">dark_mode</span>
+      <span class="material-symbols-outlined hidden dark:inline" style="font-size:20px">light_mode</span>
+    </button>
+
+    <span class="text-sm hidden lg:inline opacity-90 px-2">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'logout' %}" class="m-0">{% csrf_token %}
+      <button class="btn btn-sm btn-ghost gap-1"><span class="material-symbols-outlined" style="font-size:18px">logout</span> Sign out</button>
+    </form>
+  </div>
+
+  {% comment %}Invoices whose stock never confirmed are absent from every balance and
+  statement — deliberately, the customer does not owe goods that never left. That makes
+  them invisible, so they get a standing banner until someone deals with them.{% endcomment %}
+  {% if unissued_count %}
+  <div class="alert alert-warning rounded-none flex items-center justify-between py-2 px-4 shrink-0">
+    <span class="flex items-center gap-2">
+      <span class="material-symbols-outlined" style="font-size:18px">sync_problem</span>
+      <strong>{{ unissued_count }}</strong> invoice{{ unissued_count|pluralize }} awaiting stock — not on any customer's balance until issued.
+    </span>
+    <a href="{% url 'invoice_unissued' %}" class="btn btn-xs btn-neutral">Review</a>
+  </div>
+  {% endif %}
+
+  <div class="flex flex-1 min-h-0">
+    {% with p=request.path %}
+    <aside class="w-64 shrink-0 bg-base-100 border-r border-base-300 overflow-y-auto">
+      <ul class="menu w-full p-2 gap-0.5">
+        <li><a class="{% if '/customers' in p %}menu-active{% endif %}" style="--tint:#ad1457" href="{% url 'customer_list' %}"><span class="material-symbols-outlined">contact_page</span>Customers</a></li>
+        <li><a class="{% if '/invoices' in p %}menu-active{% endif %}" style="--tint:#1565c0" href="{% url 'invoice_list' %}"><span class="material-symbols-outlined">receipt_long</span>Invoices</a></li>
+        <li><a class="{% if '/receipts' in p %}menu-active{% endif %}" style="--tint:#2e7d32" href="{% url 'receipt_list' %}"><span class="material-symbols-outlined">payments</span>Receipts</a></li>
+        <li><a class="{% if '/customer-credits' in p %}menu-active{% endif %}" style="--tint:#d84315" href="{% url 'customer_credit_list' %}"><span class="material-symbols-outlined">assignment_return</span>Customer credits</a></li>
+        <li class="menu-title mt-2">Reports</li>
+        <li><a class="{% if '/reports/age-analysis' in p %}menu-active{% endif %}" style="--tint:#ad1457" href="{% url 'report_age_analysis' %}"><span class="material-symbols-outlined">hourglass_bottom</span>Age analysis</a></li>
+        <li><a class="{% if '/reports/debtor-balances' in p %}menu-active{% endif %}" style="--tint:#6a1b9a" href="{% url 'report_debtor_balances' %}"><span class="material-symbols-outlined">account_balance</span>Debtor balances</a></li>
+        <li><a class="{% if '/reports/customer-ledger' in p %}menu-active{% endif %}" style="--tint:#00695c" href="{% url 'report_customer_ledger' %}"><span class="material-symbols-outlined">receipt</span>Customer ledger</a></li>
+        <li class="menu-title mt-2">Stock link</li>
+        <li><a class="{% if '/invoices/unissued' in p %}menu-active{% endif %}" style="--tint:#b26a00" href="{% url 'invoice_unissued' %}"><span class="material-symbols-outlined">sync_problem</span>Awaiting stock{% if unissued_count %} <span class="badge badge-warning badge-sm">{{ unissued_count }}</span>{% endif %}</a></li>
+        <li><a class="{% if '/stock-link' in p %}menu-active{% endif %}" style="--tint:#455a64" href="{% url 'stock_link_status' %}"><span class="material-symbols-outlined">link</span>Connection</a></li>
+      </ul>
+    </aside>
+    {% endwith %}
+
+    <main class="flex-1 min-w-0 overflow-y-auto px-6 pb-12">
+      {% if messages %}
+        <div class="mt-3 space-y-2">
+        {% for m in messages %}
+          <div class="alert alert-{{ m.tags }} py-2 flex items-center justify-between">
+            <span>{{ m }}</span>
+            <button type="button" class="btn btn-ghost btn-xs" onclick="this.closest('.alert').remove()">✕</button>
+          </div>
+        {% endfor %}
+        </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+{% else %}
+  <main class="flex-1 overflow-y-auto">{% block anon_content %}{% endblock %}</main>
+{% endif %}
+
+<script>
+  // Light / dark theme toggle — persisted in localStorage, applied to <html>.
+  function syncThemeIcons() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.querySelectorAll('.theme-icon-light').forEach(function (e) { e.classList.toggle('hidden', dark); });
+    document.querySelectorAll('.theme-icon-dark').forEach(function (e) { e.classList.toggle('hidden', !dark); });
+  }
+  function toggleTheme() {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('stockai-theme', next); } catch (e) {}
+    syncThemeIcons();
+  }
+  syncThemeIcons();
+
+  // Accordion sidebar: opening one section collapses the others.
+  document.querySelectorAll('.app-nav details.nav-group').forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (!d.open) return;
+      document.querySelectorAll('.app-nav details.nav-group').forEach(function (o) {
+        if (o !== d) o.open = false;
+      });
+    });
+  });
+
+  // Make every <select> searchable (Tom Select). Skips multi-selects and any select
+  // opted out with data-no-ts (e.g. pack pickers that get rebuilt by their own JS).
+  // A MutationObserver enhances rows added later by the line editors (template clones).
+  (function () {
+    if (typeof TomSelect === 'undefined') return;
+
+    // Tab out of a combo should land on the NEXT field, like every other input on the form.
+    // selectOnTab makes Tab take the highlighted option, but Tom Select then calls
+    // preventDefault to avoid a double-advance — so the browser never moves focus and you
+    // sit on the same box wondering why. Register after Tom Select's own handler (same
+    // element, so ours runs second) and do the advance ourselves when TS consumed the key.
+    function tabbables() {
+      return [].filter.call(
+        document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]'),
+        function (x) {
+          return !x.disabled && !x.readOnly && x.type !== 'hidden' && x.tabIndex >= 0
+            && (x.offsetWidth || x.offsetHeight || x.getClientRects().length);
+        });
+    }
+    function focusAfter(node) {
+      var all = tabbables(), i = all.indexOf(node);
+      if (i < 0) return;
+      var next = all[i + 1];
+      if (!next) return;
+      if (next.tomselect) next.tomselect.focus(); else next.focus();
+    }
+    function tabAdvances(el) {
+      var ts = el.tomselect;
+      var input = ts && (ts.control_input || (ts.control && ts.control.querySelector('input')));
+      if (!input) return;
+      input.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+        // Not consumed by Tom Select (nothing highlighted) — let the browser tab normally.
+        if (!e.defaultPrevented) return;
+        setTimeout(function () { focusAfter(input); }, 0);
+      });
+    }
+
+    function enhance(el) {
+      if (!el || el.tomselect || el.multiple || el.hasAttribute('data-no-ts')) return;
+      // Tom Select copies the element's classes onto its wrapper; strip DaisyUI's select
+      // styling so its background-chevron / right-padding don't collide with ours.
+      el.classList.remove('select', 'select-bordered', 'select-sm', 'select-xs', 'select-lg', 'input-bordered');
+      // Turn an empty <option value=""> (e.g. "— choose supplier —", "All categories")
+      // into a real placeholder: capture its label, then blank the option so it is NOT
+      // rendered as a lingering selected item next to what you type. Without this, a wide
+      // combo reads "— choose supplier — ba" instead of a clean search box.
+      // For "choose one" combos the empty option is a prompt → turn it into a real
+      // placeholder and blank it. For FILTER selects (data-keep-empty, e.g. the category
+      // "All categories" choice) the empty value is a meaningful, selectable item, so keep
+      // its label visible as the current value instead of blanking it to nothing.
+      var emptyOpt = el.querySelector('option[value=""]');
+      var keepEmpty = el.hasAttribute('data-keep-empty');
+      var placeholder = (emptyOpt && !keepEmpty) ? emptyOpt.textContent.trim() : null;
+      if (emptyOpt && !keepEmpty) emptyOpt.textContent = '';
+      try {
+        // dropdownParent:'body' so the menu isn't clipped by an ancestor's overflow
+        // (DaisyUI .card and our overflow-x-auto tables both clip otherwise).
+        //
+        // EXCEPT inside a <dialog>. showModal() puts the dialog in the browser's TOP
+        // LAYER, which nothing in <body> can paint over — so a body-parented menu is
+        // rendered underneath the modal: invisible and unclickable. That reads as "the
+        // supplier list is empty" when the options were there all along. dropdownParent
+        // null keeps the menu in Tom Select's own wrapper, inside the dialog, in the
+        // same layer as the control it belongs to.
+        var inDialog = !!el.closest('dialog');
+        // selectOnTab: Tab takes the highlighted option and moves on, the way every other
+        // field on the form behaves. Type, arrow down, Tab — one flow, no reaching for
+        // Enter mid-row. (Enter still works; on a capture form it would also be a stray
+        // keystroke away from submitting.)
+        var tsOpts = { maxOptions: 5000, allowEmptyOption: true, selectOnTab: true,
+                       dropdownParent: inDialog ? null : 'body' };
+        if (placeholder) tsOpts.placeholder = placeholder;
+        new TomSelect(el, tsOpts);
+        tabAdvances(el);
+        // Filter selects (data-autosubmit) submit their form when you PICK an option —
+        // not on the native 'change' that also fires when backspace clears the current
+        // selection. (That mid-edit submit reloaded the page and stole focus to the
+        // autofocused search box.) item_add fires only on a real pick, so you can click,
+        // clear and retype freely, and it submits once you choose.
+        if (el.hasAttribute('data-autosubmit')) {
+          // Defer to the next tick so Tom Select has written the value onto the native
+          // <select> before we submit (item_add fires before that sync).
+          el.tomselect.on('item_add', function () {
+            setTimeout(function () { if (el.form) el.form.submit(); }, 0);
+          });
+        }
+        // Some pages toggle a native select's `disabled` after load (e.g. the transfer
+        // mode switch). Tom Select reads disabled only at init, so mirror later changes.
+        // Guard against re-entrancy: disable()/enable() rewrite the attribute, which would
+        // re-fire this observer — only act when the state actually differs.
+        new MutationObserver(function () {
+          var ts = el.tomselect; if (!ts) return;
+          if (el.disabled && !ts.isDisabled) ts.disable();
+          else if (!el.disabled && ts.isDisabled) ts.enable();
+        }).observe(el, { attributes: true, attributeFilter: ['disabled'] });
+      } catch (e) { /* leave the native select if enhancement fails */ }
+    }
+    function enhanceAll(root) {
+      (root || document).querySelectorAll('select:not([multiple]):not([data-no-ts])').forEach(enhance);
+    }
+    enhanceAll(document);
+    new MutationObserver(function (muts) {
+      muts.forEach(function (m) {
+        m.addedNodes.forEach(function (n) {
+          if (n.nodeType !== 1) return;
+          if (n.tagName === 'SELECT') enhance(n);
+          if (n.querySelectorAll) enhanceAll(n);
+        });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  })();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

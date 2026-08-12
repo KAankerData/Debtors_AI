@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}New invoice — Debtors AI{% endblock %}
+{% block content %}
+<form method="post">
+{% csrf_token %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-4 flex-wrap">
+    <a href="{% back_href 'invoice_list' %}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+    <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-receipt text-xl"></i></span>
+    <h1 class="text-2xl font-semibold leading-tight">New invoice</h1>
+    <!-- Running totals — stat tiles, top-right, beside the command button (the GRV layout). -->
+    <div class="ml-auto flex items-center gap-2 flex-wrap justify-end">
+      {% include "core/_stat_tile.html" with label="Lines" value="0" val_id="invLines" valcls="tabular-nums" tip="Lines carrying an item" %}
+      {% include "core/_stat_tile.html" with label="Items" value="0" val_id="invUnits" valcls="tabular-nums" tip="Total quantity across the lines" %}
+      {% if prices_include_tax %}{% include "core/_stat_tile.html" with label="Total incl VAT" value="0.00" val_id="invTotal" tone="bg-primary/10" valcls="tabular-nums text-primary" tip="What the customer will be billed, VAT included" tip_end="1" %}
+      {% else %}{% include "core/_stat_tile.html" with label="Total excl VAT" value="0.00" val_id="invTotal" tone="bg-primary/10" valcls="tabular-nums text-primary" tip="Invoice value before VAT" tip_end="1" %}{% endif %}
+      <span id="invLevelChip" class="badge badge-sm badge-ghost self-center">Choose an account</span>
+      <button class="btn btn-primary btn-sm self-center"><i class="bi bi-check-lg"></i> Raise invoice</button>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm border border-base-300 mb-3">
+    <div class="card-body py-3 gap-2">
+      <div class="flex items-center gap-2"><i class="bi bi-receipt text-primary"></i><h2 class="font-semibold text-sm">Invoice details</h2></div>
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-x-3 gap-y-2">
+        {% comment %}An invoice always has an account — that is what makes it an invoice
+        rather than a till sale. There is no "cash" option here on purpose.{% endcomment %}
+        <label class="form-control"><span class="label-text mb-0.5 text-xs">Customer <span class="text-error">*</span></span>
+          <select name="customer" id="invCustomer" class="select select-bordered select-sm w-full" required onchange="invCustomerChanged()">
+            <option value="">— select account —</option>
+            {% for c in customers %}
+              <option value="{{ c.id }}"
+                      data-level="{{ c.price_level.name|default:'' }}"
+                      data-terms="{{ c.payment_terms_days }}"
+                      data-hold="{% if c.on_hold %}1{% endif %}"
+                      data-balance="{{ c.balance|money }}"
+                      {% if preselect == c.id %}selected{% endif %}>{{ c.name }}{% if c.code %} ({{ c.code }}){% endif %}</option>
+            {% endfor %}
+          </select></label>
+        {% comment %}An invoice line always issues stock, so it needs somewhere to issue
+        it FROM — and the branch behind it resolves the VAT rates.{% endcomment %}
+        <label class="form-control"><span class="label-text mb-0.5 text-xs">Issue stock from <span class="text-error">*</span></span>
+          <select name="location" class="select select-bordered select-sm w-full" required>
+            {% for l in locations %}<option value="{{ l.id }}" {% if l.id == default_location_id %}selected{% endif %}>{{ l.full_name }}</option>{% endfor %}
+          </select></label>
+        <label class="form-control"><span class="label-text mb-0.5 text-xs">Invoice date</span>
+          <input type="date" name="invoice_date" id="invDate" value="{{ today|date:'Y-m-d' }}" class="input input-bordered input-sm w-full" onchange="invCustomerChanged()"></label>
+        <label class="form-control"><span class="label-text mb-0.5 text-xs">Your order ref</span>
+          <input name="customer_order_ref" class="input input-bordered input-sm w-full" placeholder="optional"></label>
+        <label class="form-control"><span class="label-text mb-0.5 text-xs">Reference</span>
+          <input name="reference" class="input input-bordered input-sm w-full" placeholder="optional"></label>
+      </div>
+      <div id="invCustomerBand" class="hidden items-center gap-2 flex-wrap text-xs mt-1 rounded-box bg-base-200/60 px-3 py-2">
+        <span id="invTermsChip" class="text-base-content/70"></span>
+        <span id="invDueChip" class="text-base-content/70"></span>
+        <span id="invBalanceChip" class="text-base-content/70"></span>
+        <span id="invHoldChip" class="badge badge-error badge-sm hidden">On hold — the invoice will be refused</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm border border-base-300">
+    <div class="card-body">
+      {% comment %}min-w-0 + shrink-0: a flex item won't shrink below its content by
+      default, so without these the hint runs underneath the Add line button.{% endcomment %}
+      <div class="flex justify-between items-start gap-3 mb-2">
+        <div class="min-w-0">
+          <h2 class="card-title text-base">Lines <span class="text-error">*</span></h2>
+          <p class="text-xs text-base-content/50">Raising the invoice deducts the stock. Prices come from the account's price level — set them on the item's <b>Prices</b> grid.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline btn-primary shrink-0" onclick="addLine()"><i class="bi bi-plus-lg"></i> Add line</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="table table-sm">
+          <thead><tr><th class="w-2/5">Item</th><th class="w-48">Unit</th><th class="text-right w-24">Qty</th><th class="text-right w-32">Unit price</th><th class="text-right w-32">Line total</th><th class="w-10"></th></tr></thead>
+          <tbody id="lineBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</form>
+
+<template id="lineTpl">
+  <tr>
+    <td><select name="product[]" class="select select-bordered select-sm w-full" onchange="onInvProduct(this)">
+      <option value="">— select —</option>
+      {% for p in products %}<option value="{{ p.id }}" data-price="{{ p.unit_price }}" data-recipe="{% if p.is_recipe %}1{% endif %}" data-baseunit="{{ p.get_base_unit_display }}">{{ p.sku }} — {{ p.name }}</option>{% endfor %}
+    </select><div class="text-xs text-primary mt-0.5 inv-recipe-hint hidden"><i class="bi bi-diagram-3"></i> Deducts its components directly</div></td>
+    <td><select name="pack[]" data-no-ts class="select select-bordered select-sm w-full" onchange="onInvPack(this)"><option value="">—</option></select></td>
+    <td class="text-right"><input name="quantity[]" type="number" step="0.001" class="input input-bordered input-sm w-20 text-right" value="1" oninput="recalcInv()"></td>
+    {% comment %}The price is the pricing service's answer, not a typed number — it comes back
+    from /pricing/quote/ with the level's rule and any pinned pack break already applied. Typing
+    over it is how an invoice ends up disagreeing with the price list; change the price on the
+    item's Prices grid instead, where it sticks.{% endcomment %}
+    <td class="text-right"><input name="unit_price[]" type="number" step="0.0001" readonly tabindex="-1" class="input input-bordered input-sm w-28 text-right bg-base-200 cursor-not-allowed" value="0.00"></td>
+    <td class="text-right tabular-nums inv-linetotal">0.00</td>
+    <td><button type="button" class="btn btn-sm btn-ghost text-error" onclick="this.closest('tr').remove();recalcInv()"><i class="bi bi-x-lg"></i></button></td>
+  </tr>
+</template>
+{% endblock %}
+
+{% block scripts %}
+{% include "core/_line_autorow.html" %}
+<script>
+  const INV_PACKS = {{ packs_json|safe }};
+  function addLine(){ document.getElementById('lineBody').appendChild(document.getElementById('lineTpl').content.cloneNode(true)); }
+  function basePrice(row){ const o=row.querySelector('select[name="product[]"]').selectedOptions[0]; return o?parseFloat(o.dataset.price||0):0; }
+  function onInvProduct(sel){
+    const row=sel.closest('tr'), o=sel.selectedOptions[0];
+    const pid=sel.value, ps=row.querySelector('select[name="pack[]"]');
+    const packs=INV_PACKS[pid]||[];
+    // The base unit is the internal measurement, never a sale unit — only offer packs.
+    // Fall back to the base unit's NAME (Each, kg…) only when a product has no packs at all.
+    if(packs.length){ ps.innerHTML=''; packs.forEach(function(p){ const op=document.createElement('option'); op.value=p.id; op.dataset.base=p.base; op.textContent=p.label; if(p.default) op.selected=true; ps.appendChild(op); }); }
+    else { ps.innerHTML='<option value="">'+((o&&o.dataset.baseunit)||'Each')+'</option>'; }
+    row.querySelector('.inv-recipe-hint').classList.toggle('hidden', !(o && o.dataset.recipe));
+    onInvPack(ps);
+  }
+  function onInvPack(ps){
+    const row=ps.closest('tr'), op=ps.selectedOptions[0];
+    const size = op && op.dataset.base ? parseFloat(op.dataset.base) : 1;
+    // Fill immediately from the product's base price × pack size so the row is never
+    // blank, then ask the server for the real one. Doing the pricing in JS alone would
+    // miss both the account's price level and any pinned quantity break.
+    const input = row.querySelector('input[name="unit_price[]"]');
+    input.value = (basePrice(row) * size).toFixed(4).replace(/\.?0+$/,'');
+    recalcInv();
+    quotePrice(row);
+  }
+
+  function quotePrice(row){
+    const product = row.querySelector('select[name="product[]"]').value;
+    if(!product) return;
+    const pack = row.querySelector('select[name="pack[]"]').value || '';
+    const customer = document.getElementById('invCustomer').value || '';
+    fetch(`{% url 'price_quote' %}?product=${product}&pack=${pack}&customer=${customer}`)
+      .then(r => r.json())
+      .then(d => {
+        if(d.price === null || d.price === undefined) return;
+        const input = row.querySelector('input[name="unit_price[]"]');
+        input.value = d.price;
+        input.title = d.pinned ? `Pinned price on ${d.level}` : `${d.level} price`;
+        recalcInv();
+      })
+      .catch(() => {});   // offline / slow: the base price already in the box stands
+  }
+
+  function requoteAllLines(){ document.querySelectorAll('#lineBody tr').forEach(quotePrice); }
+
+  function recalcInv(){
+    let total=0, lines=0, units=0;
+    document.querySelectorAll('#lineBody tr').forEach(function(r){
+      const q=parseFloat(r.querySelector('input[name="quantity[]"]').value)||0,
+            p=parseFloat(r.querySelector('input[name="unit_price[]"]').value)||0, lt=q*p;
+      const c=r.querySelector('.inv-linetotal'); if(c) c.textContent=lt.toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2}); total+=lt;
+      // Count only rows that carry an item — the trailing blank row is a landing pad, not a line.
+      if(r.querySelector('select[name="product[]"]').value){ lines++; units+=q; }
+    });
+    document.getElementById('invTotal').textContent=total.toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
+    document.getElementById('invLines').textContent=lines;
+    document.getElementById('invUnits').textContent=units.toLocaleString('en',{maximumFractionDigits:3});
+  }
+
+  // Shows the level, terms, the DUE DATE the invoice will carry, and what the account
+  // already owes — so nobody invoices an account on hold and only finds out when the
+  // post is refused.
+  function invCustomerChanged(){
+    const select = document.getElementById('invCustomer');
+    const band = document.getElementById('invCustomerBand');
+    const option = select.options[select.selectedIndex];
+    const chosen = !!select.value;
+    band.classList.toggle('hidden', !chosen);
+    band.classList.toggle('flex', chosen);
+    const chip = document.getElementById('invLevelChip');
+    if(!chosen) {
+      chip.textContent = 'Choose an account';
+      chip.className = 'badge badge-sm badge-ghost self-center';
+      requoteAllLines(); return;
+    }
+    const terms = parseInt(option.dataset.terms || '0', 10);
+    chip.textContent = (option.dataset.level || 'Default') + ' prices';
+    chip.className = 'badge badge-sm badge-primary self-center';
+    document.getElementById('invTermsChip').textContent = '· ' + terms + ' day terms';
+    document.getElementById('invBalanceChip').textContent = '· currently owing ' + option.dataset.balance;
+    // Preview the due date the server will stamp, so the terms are concrete before posting.
+    const raw = document.getElementById('invDate').value;
+    if(raw){
+      const due = new Date(raw + 'T00:00:00');
+      due.setDate(due.getDate() + terms);
+      document.getElementById('invDueChip').textContent =
+        '· due ' + due.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'});
+    }
+    document.getElementById('invHoldChip').classList.toggle('hidden', option.dataset.hold !== '1');
+    requoteAllLines();
+  }
+
+  addLine();
+  invCustomerChanged();
+  initAutoRow('lineBody', addLine);
+</script>
+{% endblock %}

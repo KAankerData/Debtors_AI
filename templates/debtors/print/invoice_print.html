@@ -1,0 +1,96 @@
+{% extends "print_base.html" %}
+{% load ui %}
+{% block title %}{{ inv.invoice_number }}{% endblock %}
+
+{% block stamp %}<div class="doc-stamp-mark {% if inv.is_cancelled %}doc-stamp-mark--danger{% endif %}">{% if inv.is_cancelled %}Cancelled{% else %}Processed{% endif %}</div>{% endblock %}
+
+{% comment %}The tax invoice. Everything here was stamped when the invoice was raised —
+each line's rate and split, and the totals — so a reprint a year later is identical to
+the original even if the VAT rate or the team's price convention has moved since.
+{% endcomment %}
+{% block doc_title %}Tax invoice{% endblock %}
+{% block doc_meta %}
+  <tr><td>Number</td><td>{{ inv.invoice_number }}</td></tr>
+  <tr><td>Date</td><td>{{ inv.invoice_date|date:"d M Y" }}</td></tr>
+  {% if inv.due_date %}<tr><td>Due</td><td>{{ inv.due_date|date:"d M Y" }}</td></tr>{% endif %}
+  {% if inv.customer.payment_terms_days %}<tr><td>Terms</td><td>{{ inv.customer.payment_terms_days }} days</td></tr>{% endif %}
+  {% if inv.customer.code %}<tr><td>Account</td><td>{{ inv.customer.code }}</td></tr>{% endif %}
+  {% if inv.customer_order_ref %}<tr><td>Your order</td><td>{{ inv.customer_order_ref }}</td></tr>{% endif %}
+  {% if inv.reference %}<tr><td>Reference</td><td>{{ inv.reference }}</td></tr>{% endif %}
+  {% if inv.stock_reference %}<tr><td>Delivery note</td><td>{{ inv.stock_reference }}</td></tr>{% endif %}
+  {% if inv.is_cancelled %}<tr><td>Status</td><td>CANCELLED</td></tr>{% endif %}
+{% endblock %}
+
+{% block doc_foot %}{{ branch.name }} · {{ inv.invoice_number }}{% endblock %}
+
+{% block content %}
+<section class="doc-parties">
+  <div><h4>Invoice to</h4>
+    <div class="party-name">{{ inv.customer.name }}</div>
+    {% if inv.customer.postal_address %}<div>{{ inv.customer.postal_address|linebreaksbr }}</div>
+    {% elif inv.customer.address %}<div>{{ inv.customer.address|linebreaksbr }}</div>{% endif %}
+    {% if inv.customer.vat_number %}<div>VAT no: {{ inv.customer.vat_number }}</div>{% endif %}
+    {% if inv.customer.contact_name %}<div>Attn: {{ inv.customer.contact_name }}</div>{% endif %}
+  </div>
+  <div><h4>Delivered from</h4>
+    <div class="party-name">{{ inv.location_name|default:'—' }}</div>
+    {% if multi_branch_user and inv.location_id %}<div>{{ inv.branch_name|default:'' }}</div>{% endif %}
+    {% if inv.customer.delivery_address %}<div style="margin-top:6px">Deliver to: {{ inv.customer.delivery_address|linebreaksbr }}</div>{% endif %}
+  </div>
+</section>
+
+<table class="doc-lines">
+  <thead><tr>
+    <th>#</th>
+    <th>Code</th>
+    <th class="grow">Item</th>
+    <th class="num">Qty</th>
+    <th>Unit</th>
+    <th class="num">Price</th>
+    <th class="num">Excl</th>
+    <th class="num">VAT</th>
+    <th class="num">Incl</th>
+  </tr></thead>
+  <tbody>
+  {% for l in lines %}
+    <tr>
+      <td>{{ forloop.counter }}</td>
+      <td>{{ l.sku|default:'' }}</td>
+      <td class="grow">{{ l.description|default:'—' }}</td>
+      <td class="num">{{ l.quantity|qty }}</td>
+      <td>{{ l.unit_label|default:'—' }}</td>
+      <td class="num">{{ l.unit_price|money }}</td>
+      <td class="num">{{ l.excl_amount|money }}</td>
+      <td class="num">{{ l.tax_amount|money }}</td>
+      <td class="num">{{ l.gross_amount|money }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><td colspan="8" class="num">Subtotal (excl VAT)</td><td class="num">{{ inv.excl_total|money }}</td></tr>
+    <tr><td colspan="8" class="num">VAT</td><td class="num">{{ inv.tax_total|money }}</td></tr>
+    <tr><td colspan="8" class="num"><strong>Total due</strong></td><td class="num"><strong>{{ inv.gross_total|money }}</strong></td></tr>
+  </tfoot>
+</table>
+
+{% if vat_rows %}
+  <table class="doc-lines" style="margin-top:10px; max-width:320px">
+    <thead><tr><th class="grow">VAT analysis</th><th class="num">Excl</th><th class="num">VAT</th></tr></thead>
+    <tbody>
+    {% for v in vat_rows %}
+      <tr><td class="grow">@ {{ v.rate|floatformat:2 }}%</td><td class="num">{{ v.excl|money }}</td><td class="num">{{ v.tax|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+{% if inv.notes %}<div class="doc-notes"><h4>Notes</h4><p>{{ inv.notes }}</p></div>{% endif %}
+
+<section class="doc-signoff">
+  <div class="sig {% if inv.created_by %}sig--stamped{% endif %}">
+    {% if inv.created_by %}<div class="sig-stamp">{{ inv.created_by }}</div>{% endif %}
+    <div class="sig-line">Invoiced by<small>Name · Signature · Date</small></div>
+  </div>
+  <div class="sig"><div class="sig-line">Received by<small>Name · Signature · Date</small></div></div>
+</section>
+{% endblock %}

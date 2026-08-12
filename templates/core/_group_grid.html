@@ -1,0 +1,405 @@
+{% comment %}
+The shared drag-to-group report grid. Include with:
+
+    {% include "core/_group_grid.html" %}
+
+expecting in context:
+    grid_cfg  — config dict from inventory.grid.grid_config()
+    grid_rows — list of flat, JSON-serialisable row dicts
+
+Renders the group panel (drag a column header in to group; chips remove /
+re-order), the Tabulator grid (group sub-totals + footer grand totals), and —
+when grid_cfg.preview is set — a right-hand document preview pane fed by
+/reports/preview/<kind>/<id>/. The user's grouping is remembered per report.
+{% endcomment %}
+
+<div class="flex flex-col xl:flex-row gap-4 items-start">
+  <div class="flex-1 min-w-0 w-full">
+    <div class="flex gap-2 items-stretch mb-2">
+      <div id="ggPanel" class="group-panel flex-1 min-w-0" aria-label="Grouping">
+        <span class="group-panel-hint"><i class="bi bi-grip-vertical"></i> Drag a column header here to group by it</span>
+      </div>
+      <label class="input input-bordered flex items-center gap-2 w-52 shrink-0 h-auto" style="min-height:2.6rem">
+        <i class="bi bi-search opacity-50"></i>
+        <input id="ggSearch" type="search" class="grow min-w-0" placeholder="Search" aria-label="Search rows" />
+      </label>
+    </div>
+    <div class="card bg-base-100 shadow-sm border border-base-300 overflow-hidden">
+      <div id="ggGrid"></div>
+    </div>
+  </div>
+
+  {% if grid_cfg.preview %}
+  {# FIXED 640px column — matches _doc_preview_pane so every preview is the same width. #}
+  <div class="w-full xl:w-[640px] xl:shrink-0">
+    <div class="card bg-base-100 shadow-sm border border-base-300 sticky top-2 overflow-hidden">
+      <div class="flex items-center gap-2 px-4 py-2 border-b border-base-300 bg-base-200">
+        <span class="text-sm font-semibold text-base-content/70"><i class="bi bi-receipt"></i> {{ grid_cfg.preview.title|default:"Document preview" }}</span>
+      </div>
+      <div id="ggPreview" class="p-3">
+        <div class="grid place-items-center text-base-content/50 py-10 gap-2">
+          <i class="bi bi-eye text-3xl"></i>
+          <p class="text-sm text-center">{{ grid_cfg.preview.hint|default:"Click a document row to preview it here." }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{{ grid_rows|json_script:"gg-rows" }}
+{{ grid_cfg|json_script:"gg-config" }}
+{% if grid_cfg.preview %}<script type="text/plain" id="gg-preview-url">{% url 'report_preview' grid_cfg.preview.kind 0 %}</script>{% endif %}
+
+<link href="https://unpkg.com/tabulator-tables@6.3.0/dist/css/tabulator.min.css" rel="stylesheet">
+<script src="https://unpkg.com/tabulator-tables@6.3.0/dist/js/tabulator.min.js"></script>
+<style>
+  /* ============ Group panel — DevExpress / ComponentOne "group box" ========= */
+  .group-panel {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
+    min-height: 2.6rem; padding: .4rem .7rem;
+    border: 1px solid var(--color-base-300); border-radius: .5rem;
+    background: color-mix(in oklch, var(--color-base-200) 70%, var(--color-base-100));
+    transition: border-color .12s ease, box-shadow .12s ease;
+  }
+  .group-panel.drag-over {
+    border-color: var(--color-primary);
+    box-shadow: inset 0 0 0 1px var(--color-primary);
+    background: color-mix(in oklch, var(--color-primary) 7%, var(--color-base-100));
+  }
+  .group-panel-hint { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem;
+                      color: color-mix(in oklch, var(--color-base-content) 52%, transparent); }
+  .group-chip {
+    display: inline-flex; align-items: center; gap: .35rem; cursor: grab;
+    padding: .24rem .26rem .24rem .45rem; border-radius: .4rem; font-size: .78rem; font-weight: 600;
+    color: var(--color-base-content);
+    background: var(--color-base-100); border: 1px solid var(--color-base-300);
+    box-shadow: 0 1px 1.5px rgba(0,0,0,.08); user-select: none; white-space: nowrap;
+  }
+  .group-chip:hover { border-color: color-mix(in oklch, var(--color-primary) 55%, var(--color-base-300)); }
+  .group-chip:active { cursor: grabbing; }
+  .group-chip .grip { color: color-mix(in oklch, var(--color-base-content) 34%, transparent); font-size: .82rem; line-height: 1; }
+  .group-chip button {
+    display: inline-grid; place-items: center; width: 1.05rem; height: 1.05rem;
+    border-radius: .3rem; line-height: 1; border: 0; cursor: pointer; font-size: .72rem;
+    color: color-mix(in oklch, var(--color-base-content) 55%, transparent); background: transparent;
+  }
+  .group-chip button:hover { background: color-mix(in oklch, var(--color-error) 18%, transparent); color: var(--color-error); }
+  .group-arrow { color: color-mix(in oklch, var(--color-base-content) 30%, transparent); font-size: .72rem; }
+
+  /* ============ Tabulator → dense, bordered data grid ====================== */
+  #ggGrid.tabulator { background: var(--color-base-100); border: 0; font-size: .8rem; }
+  .tabulator .tabulator-tableholder { background: var(--color-base-100); }
+  .tabulator .tabulator-group span { color: inherit; }   /* kill stock red group-count */
+
+  .tabulator .tabulator-header { background: var(--color-base-200); border-bottom: 1px solid var(--color-base-300); color: var(--color-base-content); }
+  .tabulator .tabulator-col { background: transparent; border-right: 1px solid color-mix(in oklch, var(--color-base-300) 85%, transparent); }
+  .tabulator .tabulator-col:last-child { border-right: 0; }
+  .tabulator .tabulator-col[draggable="true"] { cursor: grab; }
+  .tabulator .tabulator-col .tabulator-col-content { padding: .42rem .55rem; }
+  .tabulator .tabulator-col .tabulator-col-title { color: var(--color-base-content); font-weight: 600; font-size: .74rem; }
+  .tabulator .tabulator-col:hover { background: color-mix(in oklch, var(--color-base-300) 35%, transparent); }
+  .tabulator .tabulator-col .tabulator-arrow { border-bottom-color: color-mix(in oklch, var(--color-base-content) 45%, transparent) !important; }
+
+  .tabulator .tabulator-row { background: var(--color-base-100); border-bottom: 0; color: var(--color-base-content); }
+  .tabulator .tabulator-row .tabulator-cell {
+    border-right: 1px solid color-mix(in oklch, var(--color-base-300) 55%, transparent);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-base-300) 55%, transparent);
+    padding: .28rem .55rem; font-variant-numeric: tabular-nums;
+  }
+  .tabulator .tabulator-row .tabulator-cell:last-child { border-right: 0; }
+  .tabulator .tabulator-row:not(.tabulator-group).tabulator-row-odd { background: color-mix(in oklch, var(--color-base-200) 34%, var(--color-base-100)); }
+  .tabulator .tabulator-row:not(.tabulator-group):hover { background: color-mix(in oklch, var(--color-primary) 10%, var(--color-base-100)) !important; }
+
+  .tabulator .tabulator-group {
+    display: flex; align-items: center; color: var(--color-base-content); font-weight: 600;
+    padding: .3rem .55rem .3rem .4rem;
+    border-top: 1px solid var(--color-base-300); border-bottom: 1px solid var(--color-base-300);
+  }
+  .tabulator .tabulator-group .tabulator-group-toggle { flex: 0 0 auto; display: inline-flex; }
+  .tabulator .tabulator-group .tabulator-arrow { border-color: transparent transparent transparent color-mix(in oklch, var(--color-base-content) 60%, transparent) !important; }
+  .tabulator .tabulator-group-level-0 { background: color-mix(in oklch, var(--color-base-300) 72%, var(--color-base-100)); font-size: .82rem; }
+  .tabulator .tabulator-group-level-1 { background: color-mix(in oklch, var(--color-base-200) 78%, var(--color-base-100)); padding-left: 1.5rem; }
+  .tabulator .tabulator-group-level-2 { background: color-mix(in oklch, var(--color-base-200) 42%, var(--color-base-100)); padding-left: 2.7rem; }
+  .tabulator .tabulator-group-level-3 { background: var(--color-base-100); padding-left: 3.9rem; }
+  .tabulator .tabulator-group.gg-active { background: color-mix(in oklch, var(--color-primary) 20%, var(--color-base-100)) !important; box-shadow: inset 3px 0 0 var(--color-primary); }
+  .tabulator .tabulator-group.gg-active .gh-name { color: color-mix(in oklch, var(--color-base-content) 88%, var(--color-primary)); }
+  .tabulator .tabulator-group.gg-doc { cursor: pointer; }
+  .gh { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: .45rem; }
+  .gh-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gh-sub { font-weight: 500; color: color-mix(in oklch, var(--color-base-content) 62%, transparent); }
+  .tabulator-group-level-0 .gh-name { font-weight: 700; }
+  .gh-count { flex: 0 0 auto; font-weight: 600; font-size: .66rem; padding: .02rem .4rem; border-radius: 9999px;
+              color: color-mix(in oklch, var(--color-base-content) 62%, transparent);
+              background: color-mix(in oklch, var(--color-base-content) 12%, transparent); }
+  .gh-spacer { flex: 1 1 auto; }
+  /* totals locked under the fixed-width rightmost value columns */
+  .gh-tot { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: color-mix(in oklch, var(--color-base-content) 70%, transparent); }
+  .gh-tot-last { font-weight: 700; color: var(--color-base-content); }
+
+  .tabulator .tabulator-footer { background: var(--color-base-200); border-top: 1px solid var(--color-base-300); color: var(--color-base-content); }
+  .tabulator .tabulator-footer .tabulator-calcs-holder { background: var(--color-base-200) !important; border: 0; }
+  .tabulator .tabulator-calcs.tabulator-calcs-bottom { background: var(--color-base-200); }
+  .tabulator .tabulator-calcs.tabulator-calcs-bottom .tabulator-cell {
+    font-weight: 700; background: transparent; font-variant-numeric: tabular-nums;
+    border-top: 2px solid var(--color-base-300);
+    border-right: 1px solid color-mix(in oklch, var(--color-base-300) 55%, transparent);
+  }
+  .tabulator-placeholder .tabulator-placeholder-contents { color: color-mix(in oklch, var(--color-base-content) 55%, transparent); }
+</style>
+<script>
+(function () {
+  var DATA = JSON.parse(document.getElementById("gg-rows").textContent || "[]");
+  var CFG = JSON.parse(document.getElementById("gg-config").textContent || "{}");
+  var STORE_KEY = "stockai-grid:" + (CFG.key || "grid");
+
+  function money(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    var n = Number(v);
+    if (isNaN(n)) return "—";
+    return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function qty(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    var n = Number(v);
+    if (isNaN(n)) return v;
+    return (Math.round(n * 1000) / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
+  }
+  function pct(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    var n = Number(v);
+    if (isNaN(n)) return "—";
+    return n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+  }
+  function intfmt(v) {
+    var n = Number(v);
+    return isNaN(n) ? "—" : n.toLocaleString();
+  }
+  function esc(s) { var d = document.createElement("div"); d.textContent = (s == null ? "" : s); return d.innerHTML; }
+
+  var FORMATS = { money: money, qty: qty, pct: pct, int: intfmt };
+  var NUMERIC = { money: 1, qty: 1, pct: 1, int: 1 };
+  // packqty: a pack-aware quantity string ("9 Bottles + 475 ml") — right-aligned
+  // like a number, sorted numerically via its hidden base-quantity sortField.
+  var RIGHT_TEXT = { packqty: 1 };
+
+  // Groupable field → chip label, from the column config.
+  var LABELS = {};
+  CFG.columns.forEach(function (c) { if (c.group) LABELS[c.field] = c.group; });
+
+  // Total (summed) columns — fixed width, rightmost, aligned group sub-totals.
+  var TOTALS = CFG.columns.filter(function (c) { return c.total; });
+
+  function sumCalc(field) {
+    return function (values) {
+      var s = 0;
+      values.forEach(function (v) { var n = Number(v); if (!isNaN(n)) s += n; });
+      return s;
+    };
+  }
+
+  var columns = CFG.columns.map(function (c) {
+    var fmt = FORMATS[c.kind];
+    var def = { title: c.title, field: c.field, headerSort: true };
+    if (c.width) def.width = c.width;
+    if (c.minWidth) def.minWidth = c.minWidth;
+    if (c.grow !== undefined) def.widthGrow = c.grow;
+    if (NUMERIC[c.kind]) {
+      def.hozAlign = "right"; def.headerHozAlign = "right"; def.sorter = "number";
+      def.formatter = function (cell) { return fmt(cell.getValue()); };
+    }
+    if (RIGHT_TEXT[c.kind]) { def.hozAlign = "right"; def.headerHozAlign = "right"; }
+    if (c.sortField) {
+      def.sorter = function (a, b, aRow, bRow) {
+        var av = aRow.getData()[c.sortField], bv = bRow.getData()[c.sortField];
+        return av < bv ? -1 : av > bv ? 1 : 0;
+      };
+    }
+    if (c.total) {
+      def.width = c.width || 120; def.widthGrow = 0;
+      def.bottomCalc = sumCalc(c.field);
+      def.bottomCalcFormatter = function (cell) { return fmt ? fmt(cell.getValue()) : cell.getValue(); };
+    }
+    return def;
+  });
+
+  // Default grouping: what the user last chose here, else the config default.
+  var groupFields = CFG.groupBy || [];
+  try {
+    var stored = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (Array.isArray(stored)) {
+      groupFields = stored.filter(function (f) { return LABELS.hasOwnProperty(f); });
+    }
+  } catch (e) { /* corrupt store — fall through to default */ }
+
+  var pane = document.getElementById("ggPreview");
+  var panel = document.getElementById("ggPanel");
+  var PREVIEW = CFG.preview || null;
+  var PREVIEW_TMPL = document.getElementById("gg-preview-url");
+  PREVIEW_TMPL = PREVIEW_TMPL ? PREVIEW_TMPL.textContent.trim() : null;
+  var previewUrl = function (id) { return PREVIEW_TMPL.replace(/\/0\/$/, "/" + id + "/"); };
+
+  // Sub-row lookup: which row fields render a secondary label beside the group
+  // value (e.g. grouped-by-SKU shows the product name). Config: column.sub.
+  var SUBS = {};
+  CFG.columns.forEach(function (c) { if (c.sub) SUBS[c.field] = c.sub; });
+
+  var table = new Tabulator("#ggGrid", {
+    data: DATA,
+    layout: "fitColumns",
+    height: CFG.height || "68vh",
+    placeholder: CFG.placeholder || "Nothing in this range.",
+    movableColumns: false,
+    groupBy: groupFields.length ? groupFields : false,
+    groupStartOpen: false,
+    groupToggleElement: "header",   // click anywhere on the group row to expand
+    groupHeader: function (value, count, data, group) {
+      var v = (value === "" || value == null) ? "—" : esc(value);
+      var f = group.getField();
+      // Grouped by SKU → show the product name beside the code (config: sub).
+      if (SUBS[f] && data.length && data[0][SUBS[f]]) {
+        v += ' <span class="gh-sub">' + esc(data[0][SUBS[f]]) + "</span>";
+      }
+      var html = '<span class="gh"><span class="gh-name">' + v + '</span>' +
+                 '<span class="gh-count">' + count + '</span><span class="gh-spacer"></span>';
+      TOTALS.forEach(function (c, i) {
+        var fmt = FORMATS[c.kind] || money;
+        var sum = 0;
+        data.forEach(function (r) { var n = Number(r[c.field]); if (!isNaN(n)) sum += n; });
+        html += '<span class="gh-tot' + (i === TOTALS.length - 1 ? " gh-tot-last" : "") + '" ' +
+                'style="width:' + (c.width || 120) + 'px">' + fmt(sum) + "</span>";
+      });
+      return html + "</span>";
+    },
+    columns: columns,
+  });
+
+  function loadPreview(docId, groupEl) {
+    document.querySelectorAll(".tabulator-group.gg-active").forEach(function (g) { g.classList.remove("gg-active"); });
+    if (groupEl) groupEl.classList.add("gg-active");
+    pane.innerHTML = '<div class="grid place-items-center text-base-content/50 py-10 gap-2"><span class="loading loading-spinner"></span><p class="text-sm">Loading preview…</p></div>';
+    fetch(previewUrl(docId), { headers: { "X-Requested-With": "XMLHttpRequest" } })
+      .then(function (r) { return r.text(); })
+      .then(function (html) { pane.innerHTML = html; })
+      .catch(function () { pane.innerHTML = '<div class="text-error text-sm p-4">Could not load preview.</div>'; });
+  }
+
+  if (PREVIEW && pane && PREVIEW_TMPL) {
+    table.on("groupClick", function (e, group) {
+      if (group.getField() !== PREVIEW.group_field) return;
+      var rows = group.getRows();
+      var d = rows.length ? rows[0].getData() : null;
+      if (d && d[PREVIEW.id_field]) loadPreview(d[PREVIEW.id_field], group.getElement());
+    });
+    // Mark document group rows as clickable.
+    table.on("dataProcessed", function () {
+      setTimeout(function () {
+        document.querySelectorAll("#ggGrid .tabulator-group").forEach(function (g) { g.classList.add("gg-doc"); });
+      }, 0);
+    });
+  }
+
+  // --- Column headers are drag sources into the group panel ------------------
+  function wireHeaderDrag() {
+    table.getColumns().forEach(function (colc) {
+      var f = colc.getField();
+      if (!f || !LABELS.hasOwnProperty(f)) return;
+      var el = colc.getElement();
+      if (el.dataset.dragWired) return;
+      el.dataset.dragWired = "1";
+      el.setAttribute("draggable", "true");
+      el.style.cursor = "grab";
+      el.addEventListener("dragstart", function (ev) {
+        ev.dataTransfer.setData("text/plain", f);
+        ev.dataTransfer.effectAllowed = "copy";
+      });
+    });
+  }
+
+  function renderChips() {
+    panel.innerHTML = "";
+    if (!Object.keys(LABELS).length) { panel.style.display = "none"; return; }
+    if (!groupFields.length) {
+      var hint = document.createElement("span");
+      hint.className = "group-panel-hint";
+      hint.innerHTML = '<i class="bi bi-grip-vertical"></i> Drag a column header here to group by it';
+      panel.appendChild(hint);
+      return;
+    }
+    groupFields.forEach(function (f, i) {
+      if (i > 0) {
+        var arr = document.createElement("i");
+        arr.className = "bi bi-chevron-right group-arrow";
+        panel.appendChild(arr);
+      }
+      var chip = document.createElement("span");
+      chip.className = "group-chip";
+      chip.setAttribute("draggable", "true");
+      chip.dataset.chip = f;
+      chip.innerHTML = '<i class="bi bi-grip-vertical grip"></i>' + esc(LABELS[f] || f) +
+                       '<button title="Remove grouping" aria-label="Remove">✕</button>';
+      chip.querySelector("button").addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        groupFields = groupFields.filter(function (x) { return x !== f; });
+        applyGroups();
+      });
+      chip.addEventListener("dragstart", function (ev) {
+        ev.dataTransfer.setData("text/plain", f);
+        ev.dataTransfer.effectAllowed = "move";
+      });
+      panel.appendChild(chip);
+    });
+  }
+
+  function applyGroups() {
+    table.setGroupBy(groupFields.length ? groupFields : false);
+    table.getColumns().forEach(function (colc) {
+      var f = colc.getField();
+      if (!f) return;
+      if (groupFields.indexOf(f) > -1) colc.hide(); else colc.show();
+    });
+    table.redraw(true);   // re-fit the remaining columns (no trailing gap)
+    renderChips();
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(groupFields)); } catch (e) { /* private mode */ }
+    setTimeout(wireHeaderDrag, 0);
+  }
+
+  // --- Search: live filter across every column (group totals recompute) -------
+  var searchBox = document.getElementById("ggSearch");
+  if (searchBox) {
+    var FIELDS = CFG.columns.map(function (c) { return c.field; });
+    searchBox.addEventListener("input", function () {
+      var q = searchBox.value.trim().toLowerCase();
+      if (!q) { table.clearFilter(true); return; }
+      table.setFilter(function (data) {
+        for (var i = 0; i < FIELDS.length; i++) {
+          var v = data[FIELDS[i]];
+          if (v !== null && v !== undefined && String(v).toLowerCase().indexOf(q) > -1) return true;
+        }
+        return false;
+      });
+    });
+  }
+
+  panel.addEventListener("dragover", function (e) { e.preventDefault(); panel.classList.add("drag-over"); });
+  panel.addEventListener("dragleave", function (e) { if (!panel.contains(e.relatedTarget)) panel.classList.remove("drag-over"); });
+  panel.addEventListener("drop", function (e) {
+    e.preventDefault();
+    panel.classList.remove("drag-over");
+    var f = e.dataTransfer.getData("text/plain");
+    if (!f || !LABELS.hasOwnProperty(f)) return;
+    var existing = groupFields.indexOf(f);
+    if (existing > -1) groupFields.splice(existing, 1);          // re-order: pull it out first
+    var overChip = e.target.closest ? e.target.closest("[data-chip]") : null;
+    if (overChip && overChip.dataset.chip !== f) {
+      var idx = groupFields.indexOf(overChip.dataset.chip);
+      groupFields.splice(idx < 0 ? groupFields.length : idx, 0, f);
+    } else {
+      groupFields.push(f);
+    }
+    applyGroups();
+  });
+
+  table.on("tableBuilt", function () { applyGroups(); });
+})();
+</script>

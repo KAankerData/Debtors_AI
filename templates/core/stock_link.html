@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Stock link — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-4">
+    <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-link-45deg text-xl"></i></span>
+    <h1 class="text-2xl font-semibold">Stock link</h1>
+    {% if info %}<span class="badge badge-success">Connected</span>
+    {% else %}<span class="badge badge-error">Not connected</span>{% endif %}
+  </div>
+
+  {% comment %}"Is the link up?" is the first question anyone asks when an invoice
+  sticks, and it should be answerable without a terminal.{% endcomment %}
+  <div class="card bg-base-100 shadow-sm border border-base-300 mb-4"><div class="card-body">
+    {% if info %}
+      <p class="text-sm">Talking to <strong>{{ info.team }}</strong> (team {{ info.team_id }}).</p>
+      <p class="text-sm text-base-content/60">Selling prices there are captured
+        {% if info.prices_include_tax %}<strong>including</strong>{% else %}<strong>excluding</strong>{% endif %} tax.</p>
+    {% else %}
+      <div class="alert alert-error"><span>{{ error }}</span></div>
+      <p class="text-sm text-base-content/70 mt-2">
+        Invoicing needs this link, because an invoice always issues stock.
+        <strong>Receipts and financial credit notes keep working without it</strong> — a
+        customer paying is not contingent on anything the stock system knows.</p>
+    {% endif %}
+  </div></div>
+
+  <div class="card bg-base-100 shadow-sm border border-base-300"><div class="card-body">
+    <h2 class="card-title text-base">Configuration</h2>
+    <div class="overflow-x-auto"><table class="table table-sm">
+      <tbody>
+        <tr><td class="w-52 text-base-content/60">Gateway</td><td class="font-mono text-xs">{{ gateway_path }}</td></tr>
+        <tr><td class="text-base-content/60">Stock API</td><td class="font-mono text-xs">{{ base_url|default:"—" }}</td></tr>
+        <tr><td class="text-base-content/60">Token</td>
+            <td>{% if has_token %}<span class="badge badge-ghost badge-sm">set</span>{% else %}<span class="badge badge-error badge-sm">missing — set STOCK_API_TOKEN</span>{% endif %}</td></tr>
+        <tr><td class="text-base-content/60">Awaiting stock</td>
+            <td>{% if unissued_count %}<a class="link" href="{% url 'invoice_unissued' %}">{{ unissued_count }} invoice{{ unissued_count|pluralize }}</a>{% else %}none{% endif %}</td></tr>
+      </tbody>
+    </table></div>
+    <p class="text-xs text-base-content/50 mt-2 max-w-3xl">
+      The gateway is one setting. <code>stocklink.http.HttpStockGateway</code> talks to
+      Stock AI over the API, which is how this runs while the two have separate
+      databases. <code>stocklink.direct.DirectStockGateway</code> runs in-process, in the
+      same transaction, once they share a centralized one.</p>
+  </div></div>
+</div>
+{% endblock %}

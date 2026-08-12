@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}New customer credit — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <form method="post" id="ccnForm">
+    {% csrf_token %}
+    <input type="hidden" name="sale" value="{{ sale_id|default:'' }}">
+    <div class="flex items-center gap-3 mb-4 flex-wrap">
+      <a href="{% back_href 'customer_credit_list' %}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+      <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-arrow-return-left text-xl"></i></span>
+      <h1 class="text-2xl font-semibold leading-tight">New customer credit</h1>
+      <span class="text-xs text-base-content/60">Credit an account — with or without taking the goods back</span>
+      <button type="submit" class="btn btn-sm btn-primary ml-auto"><i class="bi bi-check-lg"></i> Raise credit note</button>
+    </div>
+
+    <div class="card bg-base-100 shadow-sm mb-4"><div class="card-body">
+      <div class="grid sm:grid-cols-4 gap-3">
+        <label class="form-control sm:col-span-2"><span class="label-text">Customer *</span>
+          <select name="customer" class="select select-bordered select-sm" required>
+            <option value="">Choose an account…</option>
+            {% for c in customers %}<option value="{{ c.id }}" {% if preselect == c.id %}selected{% endif %}>{{ c.name }}{% if c.code %} ({{ c.code }}){% endif %}</option>{% endfor %}
+          </select></label>
+        <label class="form-control"><span class="label-text">Date</span>
+          <input name="credit_date" type="date" class="input input-bordered input-sm" value="{{ today|date:'Y-m-d' }}"></label>
+        <label class="form-control"><span class="label-text">Kind *</span>
+          <select name="kind" id="ccnKind" class="select select-bordered select-sm" onchange="ccnSwitchKind()">
+            {% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select></label>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-3 mt-3">
+        <label class="form-control"><span class="label-text">Reason</span>
+          <input name="reason" class="input input-bordered input-sm" placeholder="Damaged on delivery / price correction…"></label>
+        <label class="form-control"><span class="label-text">Notes</span>
+          <input name="notes" class="input input-bordered input-sm"></label>
+      </div>
+    </div></div>
+
+    {% comment %}Return to stock: lines + a destination location. app.css gives .form-control
+    display:flex, which beats Tailwind's .hidden — so these panels toggle with an
+    !important class instead (see CLAUDE.md).{% endcomment %}
+    <div id="ccnStockPanel">
+      <div class="card bg-base-100 shadow-sm mb-4"><div class="card-body">
+        <div class="flex items-center gap-3 mb-3 flex-wrap">
+          <h5 class="font-semibold">Goods coming back</h5>
+          <label class="form-control ml-auto"><span class="label-text">Returned into *</span>
+            <select name="location" class="select select-bordered select-sm">
+              <option value="">Choose a location…</option>
+              {% for l in locations %}<option value="{{ l.id }}">{{ l.full_name }}</option>{% endfor %}
+            </select></label>
+          <button type="button" class="btn btn-sm btn-outline self-end" onclick="ccnAddRow()"><i class="bi bi-plus-lg"></i> Add line</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="table table-sm" id="ccnLines">
+            <thead><tr>
+              <th class="w-[40%]">Product</th><th>Pack</th>
+              <th class="text-right w-28">Qty</th><th class="text-right w-32">Unit price</th><th class="w-10"></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="text-xs text-base-content/50 mt-2">
+          <i class="bi bi-info-circle"></i>
+          Returned stock goes back on at what the original sale consumed it at, so the
+          cost of sale reverses cleanly.
+        </p>
+      </div></div>
+    </div>
+
+    <div id="ccnFinancialPanel" class="ccn-hide">
+      <div class="card bg-base-100 shadow-sm mb-4"><div class="card-body">
+        <h5 class="font-semibold mb-3">Credit amount</h5>
+        <label class="form-control max-w-xs"><span class="label-text">Amount *</span>
+          <input name="amount" type="number" step="0.01" min="0" class="input input-bordered input-sm text-right"></label>
+        <p class="text-xs text-base-content/50 mt-2">
+          <i class="bi bi-info-circle"></i>
+          A financial credit only moves the account — no stock movement is written.
+        </p>
+      </div></div>
+    </div>
+  </form>
+</div>
+
+<style>.ccn-hide { display: none !important; }</style>
+<script>
+  const CCN_PACKS = {{ packs_json|safe }};
+  const CCN_PRODUCTS = [{% for p in products %}{id:{{ p.id }},name:"{{ p.name|escapejs }}",sku:"{{ p.sku|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}];
+
+  function ccnSwitchKind() {
+    // 1 = return to stock, 2 = financial only (CustomerCreditKind).
+    const returning = document.getElementById("ccnKind").value === "1";
+    document.getElementById("ccnStockPanel").classList.toggle("ccn-hide", !returning);
+    document.getElementById("ccnFinancialPanel").classList.toggle("ccn-hide", returning);
+  }
+
+  function ccnPackOptions(productId) {
+    const packs = CCN_PACKS[productId] || [];
+    let html = '<option value="">Base unit</option>';
+    packs.forEach(p => { html += `<option value="${p.id}">${p.name}</option>`; });
+    return html;
+  }
+
+  function ccnProductChanged(select) {
+    const row = select.closest("tr");
+    row.querySelector('select[name="pack[]"]').innerHTML = ccnPackOptions(select.value);
+  }
+
+  function ccnAddRow() {
+    const body = document.querySelector("#ccnLines tbody");
+    const tr = document.createElement("tr");
+    let options = '<option value="">Choose a product…</option>';
+    CCN_PRODUCTS.forEach(p => { options += `<option value="${p.id}">${p.sku} — ${p.name}</option>`; });
+    tr.innerHTML =
+      `<td><select name="product[]" class="select select-bordered select-sm w-full" onchange="ccnProductChanged(this)">${options}</select></td>
+       <td><select name="pack[]" data-no-ts class="select select-bordered select-sm w-full"><option value="">Base unit</option></select></td>
+       <td><input name="quantity[]" type="number" step="0.001" min="0" class="input input-bordered input-sm text-right w-full"></td>
+       <td><input name="unit_price[]" type="number" step="0.01" min="0" class="input input-bordered input-sm text-right w-full"></td>
+       <td><button type="button" class="btn btn-ghost btn-xs" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button></td>`;
+    body.appendChild(tr);
+  }
+
+  ccnAddRow();
+  ccnSwitchKind();
+</script>
+{% endblock %}

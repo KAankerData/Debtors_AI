@@ -1,0 +1,11 @@
+{% load ui %}{% comment %}Detail-page head spine: Back + icon tile + title.
+Place INSIDE the page's flex row; status badges + Print/action buttons follow:
+  <div class="flex items-center gap-3 pt-4 mb-4 flex-wrap">
+    {% include "core/_detail_head.html" with back_target="grv_list" icon="bi-box-arrow-in-down" title=grv.grv_number %}
+    <span class="badge …">…</span>
+    <a … class="… ml-auto">Print</a>
+  </div>
+Params: back_target (URL name for the Back button), icon (bi-* class), title.{% endcomment %}
+<a href="{% back_href back_target %}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+<span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi {{ icon }} text-xl"></i></span>
+<h1 class="text-2xl font-semibold leading-tight">{{ title }}</h1>

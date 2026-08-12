@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Customer ledger — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-2 flex-wrap">
+    <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-journal-text text-xl"></i></span>
+    <h1 class="text-2xl font-semibold">Customer ledger</h1>
+    <a href="javascript:window.print()" class="btn btn-sm btn-outline ml-auto"><i class="bi bi-printer"></i> Print</a>
+  </div>
+  <p class="text-sm text-base-content/60 mb-4">
+    Every invoice, receipt and credit note between <strong>{{ d_from }}</strong> and
+    <strong>{{ d_to }}</strong>.</p>
+
+  <div class="card bg-base-100 shadow-sm"><div class="card-body p-0">
+    <div class="overflow-x-auto frozen-list">
+      <table class="table table-zebra table-sm">
+        <thead><tr>
+          <th>Customer</th><th class="w-28">Date</th><th class="w-28">Type</th>
+          <th class="w-32">Number</th><th>Description</th>
+          <th class="text-right w-28">Debit</th><th class="text-right w-28">Credit</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr class="hover cursor-pointer" onclick="location.href='{% nav_href 'customer_detail' r.customer_id %}'">
+            <td class="font-medium">{{ r.customer }}</td>
+            <td class="whitespace-nowrap">{{ r.date|date:"d M Y" }}</td>
+            <td><span class="badge badge-ghost badge-sm">{{ r.type|debtor_entry_label }}</span></td>
+            <td class="font-mono text-xs">{{ r.number }}</td>
+            <td class="text-base-content/70">{{ r.description }}</td>
+            <td class="text-right tabular-nums">{% if r.debit %}{{ r.debit|money }}{% else %}—{% endif %}</td>
+            <td class="text-right tabular-nums">{% if r.credit %}{{ r.credit|money }}{% else %}—{% endif %}</td>
+          </tr>
+        {% empty %}<tr><td colspan="7" class="text-base-content/50 py-6 text-center">No debtor documents in this range.</td></tr>{% endfor %}
+        </tbody>
+        {% if rows %}
+        <tfoot><tr class="font-semibold">
+          <td colspan="5" class="text-right">Totals</td>
+          <td class="text-right tabular-nums">{{ debit_total|money }}</td>
+          <td class="text-right tabular-nums">{{ credit_total|money }}</td>
+        </tr></tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div></div>
+</div>
+{% endblock %}

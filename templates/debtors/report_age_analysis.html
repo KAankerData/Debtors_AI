@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Age analysis — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-2 flex-wrap">
+    <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-hourglass-split text-xl"></i></span>
+    <h1 class="text-2xl font-semibold">Debtors age analysis</h1>
+    <a href="javascript:window.print()" class="btn btn-sm btn-outline ml-auto"><i class="bi bi-printer"></i> Print</a>
+  </div>
+  {% comment %}Aged at the top-bar To date but never past today — ageing into the future
+  would call every invoice months old and dump the whole book into 120+.{% endcomment %}
+  <p class="text-sm text-base-content/60 mb-4">
+    Balances aged as at <strong>{{ as_at }}</strong>. Payments settle the oldest debt
+    first (balance-forward).</p>
+
+  <div class="flex gap-3 flex-wrap mb-4">
+    {% include "core/_stat_tile.html" with label="Total owing" value=totals.total|money %}
+    {% include "core/_stat_tile.html" with label="Current" value=totals.buckets.0|money %}
+    {% include "core/_stat_tile.html" with label="Overdue" value=overdue|money tone="bg-warning/15" valcls="text-warning" %}
+    {% include "core/_stat_tile.html" with label="Accounts" value=rows|length %}
+  </div>
+
+  <div class="card bg-base-100 shadow-sm"><div class="card-body p-0">
+    <div class="overflow-x-auto frozen-list">
+      <table class="table table-zebra table-sm">
+        <thead><tr>
+          <th>Customer</th><th class="w-24">Status</th>
+          {% for l in labels %}<th class="text-right w-28">{{ l }}</th>{% endfor %}
+          <th class="text-right w-28">Balance</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr class="hover cursor-pointer" onclick="location.href='{% nav_href 'customer_detail' r.customer_id %}'">
+            <td class="font-medium">{{ r.customer }}<div class="text-xs text-base-content/50">{{ r.code }}</div></td>
+            <td>{% if r.on_hold %}<span class="badge badge-error badge-sm">On hold</span>
+                {% elif r.over_limit %}<span class="badge badge-warning badge-sm">Over limit</span>
+                {% else %}<span class="badge badge-ghost badge-sm">OK</span>{% endif %}</td>
+            {% for b in r.buckets %}<td class="text-right tabular-nums {{ b|age_bucket_class }}">{{ b|money }}</td>{% endfor %}
+            <td class="text-right tabular-nums font-semibold">{{ r.total|money }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="8" class="text-base-content/50 py-6 text-center">Nothing owing.</td></tr>{% endfor %}
+        </tbody>
+        {% if rows %}
+        <tfoot><tr class="font-semibold">
+          <td colspan="2" class="text-right">Totals</td>
+          {% for b in totals.buckets %}<td class="text-right tabular-nums">{{ b|money }}</td>{% endfor %}
+          <td class="text-right tabular-nums">{{ totals.total|money }}</td>
+        </tr></tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div></div>
+</div>
+{% endblock %}

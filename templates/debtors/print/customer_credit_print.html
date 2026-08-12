@@ -1,0 +1,79 @@
+{% extends "print_base.html" %}
+{% load ui %}
+{% block title %}{{ cn.credit_number }}{% endblock %}
+
+{% block stamp %}<div class="doc-stamp-mark">Credited</div>{% endblock %}
+
+{% block doc_title %}Credit note{% endblock %}
+{% block doc_meta %}
+  <tr><td>Number</td><td>{{ cn.credit_number }}</td></tr>
+  <tr><td>Date</td><td>{{ cn.credit_date|date:"d M Y" }}</td></tr>
+  <tr><td>Type</td><td>{{ cn.get_kind_display }}</td></tr>
+  {% if cn.sale %}<tr><td>Against</td><td>{{ cn.sale.sale_number }}</td></tr>{% endif %}
+  {% if cn.customer.code %}<tr><td>Account</td><td>{{ cn.customer.code }}</td></tr>{% endif %}
+{% endblock %}
+
+{% block doc_foot %}{{ branch.name }} · {{ cn.credit_number }}{% endblock %}
+
+{% block content %}
+<section class="doc-parties">
+  <div><h4>Credit to</h4>
+    <div class="party-name">{{ cn.customer.name }}</div>
+    {% if cn.customer.postal_address %}<div>{{ cn.customer.postal_address|linebreaksbr }}</div>{% endif %}
+    {% if cn.customer.vat_number %}<div>VAT no: {{ cn.customer.vat_number }}</div>{% endif %}
+  </div>
+  <div><h4>{% if cn.returns_stock %}Returned into{% else %}Credit{% endif %}</h4>
+    {% if cn.returns_stock %}
+      <div class="party-name">{{ cn.location_name|default:"—" }}</div>
+      
+    {% else %}
+      <div class="party-name">{{ cn.amount|money }}</div>
+      <div>Financial adjustment — no goods returned</div>
+    {% endif %}
+  </div>
+</section>
+
+{% if cn.returns_stock %}
+  <table class="doc-lines">
+    <thead><tr>
+      <th>#</th><th>Code</th><th class="grow">Item</th>
+      <th class="num">Qty</th><th>Unit</th><th class="num">Price</th><th class="num">Line total</th>
+    </tr></thead>
+    <tbody>
+    {% for l in cn.lines.all %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ l.sku|default:'' }}</td>
+        <td class="grow">{{ l.description|default:'—' }}</td>
+        <td class="num">{{ l.quantity|qty }}</td>
+        <td>{{ l.unit_label|default:'—' }}</td>
+        <td class="num">{{ l.unit_price|money }}</td>
+        <td class="num">{{ l.line_total|money }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="6" class="num"><strong>Total credited</strong></td><td class="num"><strong>{{ cn.amount|money }}</strong></td></tr></tfoot>
+  </table>
+{% else %}
+  <table class="doc-lines">
+    <thead><tr><th class="grow">Description</th><th class="num">Amount</th></tr></thead>
+    <tbody><tr>
+      <td class="grow">{{ cn.reason|default:"Credit adjustment" }}</td>
+      <td class="num">{{ cn.amount|money }}</td>
+    </tr></tbody>
+    <tfoot><tr><td class="num"><strong>Total credited</strong></td><td class="num"><strong>{{ cn.amount|money }}</strong></td></tr></tfoot>
+  </table>
+{% endif %}
+
+{% if cn.reason and cn.returns_stock %}<div class="doc-notes"><h4>Reason</h4><p>{{ cn.reason }}</p></div>{% endif %}
+{% if cn.notes %}<div class="doc-notes"><h4>Notes</h4><p>{{ cn.notes }}</p></div>{% endif %}
+<p class="doc-excl">The credit above has been applied to your account.</p>
+
+<section class="doc-signoff">
+  <div class="sig {% if cn.created_by %}sig--stamped{% endif %}">
+    {% if cn.created_by %}<div class="sig-stamp">{{ cn.created_by }}</div>{% endif %}
+    <div class="sig-line">Authorised by<small>Name · Signature · Date</small></div>
+  </div>
+  <div class="sig"></div>
+</section>
+{% endblock %}

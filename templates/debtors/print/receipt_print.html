@@ -1,0 +1,58 @@
+{% extends "print_base.html" %}
+{% load ui %}
+{% block title %}{{ r.receipt_number }}{% endblock %}
+
+{% block stamp %}<div class="doc-stamp-mark">Received</div>{% endblock %}
+
+{% block doc_title %}Receipt{% endblock %}
+{% block doc_meta %}
+  <tr><td>Number</td><td>{{ r.receipt_number }}</td></tr>
+  <tr><td>Date</td><td>{{ r.receipt_date|date:"d M Y" }}</td></tr>
+  <tr><td>Method</td><td>{{ r.get_method_display }}</td></tr>
+  {% if r.reference %}<tr><td>Reference</td><td>{{ r.reference }}</td></tr>{% endif %}
+  {% if r.customer.code %}<tr><td>Account</td><td>{{ r.customer.code }}</td></tr>{% endif %}
+{% endblock %}
+
+{% block doc_foot %}{{ branch.name }} · {{ r.receipt_number }}{% endblock %}
+
+{% block content %}
+<section class="doc-parties">
+  <div><h4>Received from</h4>
+    <div class="party-name">{{ r.customer.name }}</div>
+    {% if r.customer.postal_address %}<div>{{ r.customer.postal_address|linebreaksbr }}</div>{% endif %}
+    {% if r.customer.vat_number %}<div>VAT no: {{ r.customer.vat_number }}</div>{% endif %}
+  </div>
+  <div><h4>Amount received</h4>
+    <div class="party-name">{{ r.amount|money }}</div>
+    <div>by {{ r.get_method_display }}</div>
+  </div>
+</section>
+
+<table class="doc-lines">
+  <thead><tr><th class="grow">Description</th><th class="num">Amount</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="grow">
+        Payment received on account{% if r.reference %} · {{ r.reference }}{% endif %}
+      </td>
+      <td class="num">{{ r.amount|money }}</td>
+    </tr>
+  </tbody>
+  <tfoot><tr><td class="num"><strong>Total received</strong></td><td class="num"><strong>{{ r.amount|money }}</strong></td></tr></tfoot>
+</table>
+
+{% comment %}Balance-forward: a receipt is not allocated to particular invoices, so the
+figure to show is the account balance as at the receipt's date.{% endcomment %}
+<p class="doc-excl">Account balance after this receipt: <strong>{{ balance_after|money }}</strong>.
+Payments are applied to the oldest outstanding balance first.</p>
+
+{% if r.notes %}<div class="doc-notes"><h4>Notes</h4><p>{{ r.notes }}</p></div>{% endif %}
+
+<section class="doc-signoff">
+  <div class="sig {% if r.created_by %}sig--stamped{% endif %}">
+    {% if r.created_by %}<div class="sig-stamp">{{ r.created_by }}</div>{% endif %}
+    <div class="sig-line">Received by<small>Name · Signature · Date</small></div>
+  </div>
+  <div class="sig"></div>
+</section>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}New receipt — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4 max-w-2xl">
+  <form method="post">
+    {% csrf_token %}
+    <div class="flex items-center gap-3 mb-4 flex-wrap">
+      <a href="{% back_href 'receipt_list' %}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+      <span class="grid place-items-center w-11 h-11 rounded-xl bg-primary/10 text-primary"><i class="bi bi-cash-coin text-xl"></i></span>
+      <h1 class="text-2xl font-semibold leading-tight">New receipt</h1>
+      <span class="text-xs text-base-content/60">Money in from a customer — credits their account</span>
+      <button type="submit" class="btn btn-sm btn-primary ml-auto"><i class="bi bi-check-lg"></i> Record receipt</button>
+    </div>
+
+    <div class="card bg-base-100 shadow-sm border border-base-300"><div class="card-body">
+      <div class="grid sm:grid-cols-2 gap-3">
+        <label class="form-control sm:col-span-2"><span class="label-text">Customer *</span>
+          <select name="customer" class="select select-bordered select-sm" required>
+            <option value="">Choose an account…</option>
+            {% for c in customers %}<option value="{{ c.id }}" {% if preselect == c.id %}selected{% endif %}>{{ c.name }}{% if c.code %} ({{ c.code }}){% endif %}</option>{% endfor %}
+          </select></label>
+        <label class="form-control"><span class="label-text">Amount *</span>
+          <input name="amount" type="number" step="0.01" min="0.01" class="input input-bordered input-sm text-right" required></label>
+        <label class="form-control"><span class="label-text">Date</span>
+          <input name="receipt_date" type="date" class="input input-bordered input-sm" value="{{ today|date:'Y-m-d' }}"></label>
+        <label class="form-control"><span class="label-text">Method</span>
+          <select name="method" class="select select-bordered select-sm">
+            {% for value, label in methods %}<option value="{{ value }}" {% if value == 2 %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select></label>
+        <label class="form-control"><span class="label-text">Reference <span class="text-base-content/50">(EFT ref / cheque no)</span></span>
+          <input name="reference" class="input input-bordered input-sm"></label>
+        <label class="form-control sm:col-span-2"><span class="label-text">Notes</span>
+          <textarea name="notes" rows="2" class="textarea textarea-bordered textarea-sm"></textarea></label>
+      </div>
+      <p class="text-xs text-base-content/50 mt-3">
+        <i class="bi bi-info-circle"></i>
+        The account is balance-forward, so a receipt isn't matched to particular invoices —
+        the age analysis settles it against the oldest debt.
+      </p>
+    </div></div>
+  </form>
+</div>
+{% endblock %}

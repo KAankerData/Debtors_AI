@@ -1,0 +1,83 @@
+{% comment %}
+Auto-row for the transaction line editors (sale, GRV, PO, credit note, transfer).
+
+Capturing a document is a keyboard run — item, qty, tab, next item. Stopping to reach for
+"Add line" between every line breaks that run, which is exactly the complaint. So tabbing
+off the END of the LAST line appends the next one and drops you straight into its item
+picker, ready to type. The button stays for mouse users and for the very first line.
+
+Two guards keep it from breeding blank rows: it only fires on the last row, and only once
+that row actually carries an item. Tabbing through a half-filled document does nothing.
+
+Usage, after the form's own addLine() is defined:
+    initAutoRow('lineBody', addLine);
+{% endcomment %}
+<script>
+(function () {
+  function visible(el) {
+    return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  }
+
+  // Tom Select hides the real <select> and puts its own text input in a wrapper, so the
+  // native element is never what you tab to. Asking what is focusable-and-visible finds
+  // the TS input for enhanced selects and the plain control for everything else.
+  function fields(row) {
+    return [].filter.call(row.querySelectorAll('input, select, textarea'), function (el) {
+      return !el.disabled && !el.readOnly && el.type !== 'hidden'
+        && el.tabIndex >= 0 && visible(el);
+    });
+  }
+
+  // The GRV keeps a permanent "no lines yet" placeholder row in the same tbody.
+  function rows(body) {
+    return [].filter.call(body.children, function (r) {
+      return r.tagName === 'TR' && r.id !== 'lineEmpty';
+    });
+  }
+
+  function lastRow(body) {
+    var r = rows(body);
+    return r.length ? r[r.length - 1] : null;
+  }
+
+  function hasItem(row) {
+    var sel = row.querySelector('select[name="product[]"]');
+    return !!(sel && sel.value);
+  }
+
+  // The clone is enhanced by base.html's MutationObserver, which runs AFTER us. Focusing
+  // the native select in that window is worse than waiting: Tom Select then replaces it
+  // and the focus falls back to <body>, which is what "nothing happened" feels like. So
+  // wait for .tomselect while enhancement is still plausible, and only focus the raw
+  // select once it's clear no enhancement is coming (TS absent, or opted out).
+  function focusItemPicker(body) {
+    var tries = 0;
+    (function attempt() {
+      var row = lastRow(body);
+      if (!row) return;
+      var sel = row.querySelector('select[name="product[]"]') || row.querySelector('select');
+      if (!sel) return;
+      if (sel.tomselect) { sel.tomselect.focus(); return; }
+      var enhancing = typeof TomSelect !== 'undefined' && !sel.hasAttribute('data-no-ts');
+      if (!enhancing) { if (visible(sel)) sel.focus(); return; }
+      if (++tries < 40) setTimeout(attempt, 25);
+      else if (visible(sel)) sel.focus();
+    })();
+  }
+
+  window.initAutoRow = function (bodyId, addFn) {
+    var body = document.getElementById(bodyId);
+    if (!body || typeof addFn !== 'function') return;
+    body.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      var row = e.target.closest('tr');
+      if (!row || row.parentNode !== body || row !== lastRow(body)) return;
+      var f = fields(row);
+      if (!f.length || f[f.length - 1] !== e.target || !hasItem(row)) return;
+      e.preventDefault();          // skip the row's delete button; go to the next line
+      addFn();
+      focusItemPicker(body);
+    });
+  };
+})();
+</script>

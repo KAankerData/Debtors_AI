@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Customer credits — Debtors AI{% endblock %}
+{% block content %}
+<div class="pt-4">
+  <div class="flex items-center gap-3 mb-4 flex-wrap">
+    {% include "core/_list_head.html" with icon="bi-arrow-return-left" title="Customer credits" search_placeholder="Search any column" search_width="w-64" %}
+    <span class="badge badge-ghost badge-sm">{{ d_from }} → {{ d_to }}</span>
+    <span class="badge badge-ghost badge-sm">{{ range_total|money }} on this page</span>
+    {% if user.can_manage_debtors %}
+      <a href="{% nav_href 'customer_credit_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New credit note</a>
+    {% endif %}
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-0">
+      <div class="overflow-x-auto frozen-list">
+        <table class="table table-zebra table-sm">
+          <thead><tr>
+            {% sort_th "number" "Number" %}
+            {% sort_th "date" "Date" %}
+            {% sort_th "customer" "Customer" %}
+            <th>Kind</th>
+            <th>Against</th>
+            <th>Reason</th>
+            {% sort_th "amount" "Credit" "text-right" %}
+          </tr></thead>
+          <tbody>
+          {% for n in notes %}
+            <tr class="hover cursor-pointer" onclick="location.href='{% nav_href 'customer_detail' n.customer_id %}'">
+              <td class="font-mono text-xs">{{ n.credit_number }}</td>
+              <td class="whitespace-nowrap">{{ n.credit_date|date:"d M Y" }}</td>
+              <td class="font-medium">{{ n.customer.name }}</td>
+              <td>
+                {% if n.returns_stock %}<span class="badge badge-info badge-sm gap-1"><i class="bi bi-box-arrow-in-down"></i> Stock back</span>
+                {% else %}<span class="badge badge-ghost badge-sm">Financial</span>{% endif %}
+              </td>
+              <td class="font-mono text-xs">{% if n.sale %}{{ n.sale.sale_number }}{% else %}<span class="text-base-content/30">—</span>{% endif %}</td>
+              <td class="text-base-content/70">{{ n.reason|default:'—' }}</td>
+              <td class="text-right tabular-nums font-medium">{{ n.amount|money }}</td>
+            </tr>
+          {% empty %}<tr><td colspan="7" class="text-base-content/50 py-6 text-center">No credit notes in this range. Widen the top-bar dates to see more.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "core/_pager.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}
